@@ -1,0 +1,21 @@
+*.iml
+.gradle/
+.idea/
+.kotlin/
+local.properties
+.DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Signing secrets -- never commit these. See docs/SIGNING.md.
+keystore.properties
+*.jks
+*.keystore
+signing/
+
+# Firebase / Google service configs that may carry project identifiers.
+google-services.json
