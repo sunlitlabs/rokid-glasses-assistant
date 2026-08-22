@@ -38,6 +38,11 @@ Foundation phase, freshly scaffolded, builds green, nothing hardware-tested yet:
 - Phone install path: GitHub Releases + Obtainium, chosen over Firebase-only because it
   needed zero external account setup. See `docs/DISTRIBUTION.md` for the reasoning and
   the one-time phone-side setup.
+- `AssistantEngine` has a real backend now: `ClaudeAssistantEngine` calls the Anthropic
+  API directly from the phone (Haiku 4.5, streaming). API key is baked in at build time
+  from a GitHub secret, same pattern as the signing secrets; falls back to
+  `FakeAssistantEngine` automatically if the key's blank. See "LLM backend" below for
+  why it's called directly from the phone rather than through a backend server.
 
 ## Architecture
 
@@ -91,6 +96,22 @@ avoid "enterprise architecture astronautics." Revisit both if the project outgro
   class/method signatures, which is what `RokidGlassesBridge` actually compiles against.
   This resolved several of the community docs' open questions but not all — see
   `docs/ROKID_RESEARCH.md` Part B for exactly what's confirmed vs. still guessed.
+- **LLM backend called directly from the phone, no proxy server.** The usual reason to
+  put an API key behind a server is to keep it away from every stranger who installs
+  your app. That threat model doesn't apply here — this is a private, single-user app,
+  not distributed to anyone else. The key's real exposure is phone loss/theft, which a
+  spend cap on the key (set in the Anthropic Console) mitigates well enough that running
+  and maintaining an always-on backend server wasn't worth it. Revisit this if the app
+  ever gets distributed beyond one person. Also considered and rejected: authenticating
+  via a Claude Pro/Max subscription login (OAuth, via Claude Code/Agent SDK) instead of
+  a metered API key — technically possible and would draw from subscription quota
+  instead of pay-per-token billing, but it still requires an always-on backend server
+  (the Agent SDK isn't embeddable in an APK), brings a coding-agent tool harness that
+  has to be locked down for a conversational use case, and the actual API cost for
+  HUD-sized queries is low enough (fractions of a cent per query on Haiku 4.5) that the
+  added infrastructure wasn't worth it for this use case. Photo/vision queries will cost
+  meaningfully more per call than text (image tokens are heavier) — worth re-checking
+  actual spend once that feature exists, rather than assuming it stays negligible.
 
 ## How to build
 
@@ -151,10 +172,11 @@ in `docs/HARDWARE_ARRIVAL_CHECKLIST.md`. Highlights:
 1. Pick up `docs/HARDWARE_ARRIVAL_CHECKLIST.md` the day the RV101 arrives — get
    `RokidGlassesBridge` actually talking to hardware and correct whatever in it turns
    out to be wrong.
-2. Decide on and wire up a real LLM backend behind `AssistantEngine` (the interface is
-   intentionally vendor-neutral already — see `assistant/AssistantEngine.kt`).
-3. Replace `MockHomeAssistantClient` with a real Home Assistant REST/WebSocket client
+2. Replace `MockHomeAssistantClient` with a real Home Assistant REST/WebSocket client
    (long-lived access token, entity queries/controls).
+3. If/when photo→vision queries get built, measure real per-call cost before assuming
+   it's negligible (see the LLM backend note above) — resize/compress images before
+   sending, and consider capping query frequency if cost turns out to matter.
 
 ## Also worth doing when there's room
 
