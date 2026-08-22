@@ -66,6 +66,7 @@ jobs:
         env:
           APP_VERSION_CODE: ${{ steps.version.outputs.code }}
           APP_VERSION_NAME: ${{ steps.version.outputs.name }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: ./gradlew assembleRelease
 
       - name: Remove decoded keystore

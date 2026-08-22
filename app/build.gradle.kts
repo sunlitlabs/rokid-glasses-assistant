@@ -24,6 +24,12 @@ val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
 val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
 val ciVersionName = System.getenv("APP_VERSION_NAME") ?: "0.1.0-dev"
 
+// Anthropic API key, baked in at build time from a GitHub Actions secret -- never
+// committed. Blank in local/CI debug builds without the secret, which
+// ClaudeAssistantEngine.create() treats as "fall back to the fake engine" rather than
+// crashing. See docs/AI_HANDOFF.md and assistant/ClaudeAssistantEngine.kt.
+val anthropicApiKey = System.getenv("ANTHROPIC_API_KEY") ?: ""
+
 android {
     namespace = "com.sunlitlabs.rokidassistant"
     compileSdk = 35
@@ -37,6 +43,7 @@ android {
         versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "ANTHROPIC_API_KEY", "\"$anthropicApiKey\"")
     }
 
     signingConfigs {
@@ -80,11 +87,18 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
         resources {
+            // anthropic-java pulls in Apache HttpClient5 as an unused alternate
+            // transport (we only use AnthropicOkHttpClient); its jars collide on
+            // these META-INF files.
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/LICENSE*"
+            excludes += "/META-INF/NOTICE*"
         }
     }
 }
@@ -110,6 +124,9 @@ dependencies {
     // RokidGlassesBridge; every other class in the app depends on the GlassesBridge
     // interface, never on this directly. See docs/ROKID_RESEARCH.md and glasses/README.md.
     implementation("com.rokid.cxr:client-l:1.1.1")
+
+    // Real assistant backend. See assistant/ClaudeAssistantEngine.kt.
+    implementation(libs.anthropic.java)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
