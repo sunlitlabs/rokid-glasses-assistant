@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.tasks.Copy
 
 plugins {
     alias(libs.plugins.android.application)
@@ -26,9 +27,15 @@ val ciVersionName = System.getenv("APP_VERSION_NAME") ?: "0.1.0-dev"
 
 // Anthropic API key, baked in at build time from a GitHub Actions secret -- never
 // committed. Blank in local/CI debug builds without the secret, which
-// ClaudeAssistantEngine.create() treats as "fall back to the fake engine" rather than
-// crashing. See docs/AI_HANDOFF.md and assistant/ClaudeAssistantEngine.kt.
+// assistantConfigFromBuildConfig() treats as "fall back to the fake engine" rather than
+// crashing. See docs/AI_HANDOFF.md and assistant/AssistantConfig.kt.
 val anthropicApiKey = System.getenv("ANTHROPIC_API_KEY") ?: ""
+
+// Which AssistantEngine backend to build with -- see assistant/AssistantConfig.kt.
+// Only "claude" has a real implementation today; anything else falls back to
+// FakeAssistantEngine. Exists so adding a second provider is a build-time switch, not a
+// code change to RokidAssistantApp.kt.
+val assistantProvider = System.getenv("ASSISTANT_PROVIDER") ?: "claude"
 
 android {
     namespace = "com.sunlitlabs.rokidassistant"
@@ -44,6 +51,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ANTHROPIC_API_KEY", "\"$anthropicApiKey\"")
+        buildConfigField("String", "ASSISTANT_PROVIDER", "\"$assistantProvider\"")
     }
 
     signingConfigs {
@@ -101,6 +109,20 @@ android {
             excludes += "/META-INF/NOTICE*"
         }
     }
+}
+
+// Bundles the throwaway spike-shell debug APK into this app's assets so the Companion
+// can trigger CXR-L CUSTOM_APP sideload itself (see RokidGlassesBridge.sideloadAndLaunch
+// and docs/SHELL_SPIKE_CHECKLIST.md) without any manual adb step. Gitignored (*.apk);
+// regenerated on every build.
+val copySpikeShellApk = tasks.register<Copy>("copySpikeShellApk") {
+    dependsOn(":spike-shell:assembleDebug")
+    from(project(":spike-shell").layout.buildDirectory.dir("outputs/apk/debug"))
+    include("spike-shell-debug.apk")
+    into("src/main/assets")
+}
+tasks.named("preBuild") {
+    dependsOn(copySpikeShellApk)
 }
 
 dependencies {

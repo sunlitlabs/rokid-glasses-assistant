@@ -1,6 +1,7 @@
 package com.sunlitlabs.rokidassistant.ui.screens
 
 import android.app.Activity
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,12 +9,16 @@ import com.sunlitlabs.rokidassistant.assistant.AssistantEngine
 import com.sunlitlabs.rokidassistant.glasses.GlassesBridge
 import com.sunlitlabs.rokidassistant.glasses.GlassesConnectionState
 import com.sunlitlabs.rokidassistant.glasses.HudCard
+import com.sunlitlabs.rokidassistant.glasses.RokidGlassesBridge
 import com.sunlitlabs.rokidassistant.integrations.homeassistant.HomeAssistantClient
 import com.sunlitlabs.rokidassistant.integrations.homeassistant.RoomStatus
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel(
     private val glassesBridge: GlassesBridge,
@@ -47,6 +52,41 @@ class MainViewModel(
 
     fun connect() {
         viewModelScope.launch { glassesBridge.connect() }
+    }
+
+    /**
+     * Glasses Shell feasibility spike (docs/SHELL_SPIKE_CHECKLIST.md) -- sideloads the
+     * throwaway spike-shell APK (bundled into this app's assets at build time, see
+     * app/build.gradle.kts's copySpikeShellApk task) onto the glasses via CXR-L
+     * CUSTOM_APP. Requires [authorize] to have succeeded first. Only works against
+     * [RokidGlassesBridge] -- there's nothing for [MockGlassesBridge] to simulate here.
+     */
+    fun sideloadSpikeShell(context: Context) {
+        viewModelScope.launch {
+            val bridge = glassesBridge as? RokidGlassesBridge
+            if (bridge == null) {
+                _authStatus.value = "Sideload spike requires the real Rokid bridge (useRealGlasses=true)."
+                return@launch
+            }
+            _authStatus.value = "Copying spike shell APK…"
+            val apkFile = withContext(Dispatchers.IO) {
+                File(context.filesDir, SPIKE_SHELL_APK_ASSET).also { out ->
+                    context.assets.open(SPIKE_SHELL_APK_ASSET).use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+            _authStatus.value = "Sideloading spike shell…"
+            val result = bridge.sideloadAndLaunch(
+                packageName = SPIKE_SHELL_PACKAGE,
+                activityName = "$SPIKE_SHELL_PACKAGE.SpikeActivity",
+                apkPath = apkFile.absolutePath,
+            )
+            _authStatus.value = result.fold(
+                onSuccess = { "Spike shell sideload+launch succeeded." },
+                onFailure = { "Spike shell sideload failed: ${it.message}" },
+            )
+        }
     }
 
     fun showGreeting() {
@@ -122,6 +162,11 @@ class MainViewModel(
         }
         if (current.isNotEmpty()) lines += current.toString()
         return lines
+    }
+
+    companion object {
+        private const val SPIKE_SHELL_APK_ASSET = "spike-shell-debug.apk"
+        private const val SPIKE_SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shellspike"
     }
 
     class Factory(

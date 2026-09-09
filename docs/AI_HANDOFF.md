@@ -13,6 +13,35 @@ Assistant, notifications); the glasses are treated as a lightweight wearable HUD
 mic/camera + physical-controls peripheral. Started 2026-08-21, before the physical
 glasses arrived, specifically so development wouldn't stall waiting on hardware.
 
+## Architecture pivot (2026-09-08)
+
+The direction changed once real hardware arrived: instead of the phone only pushing HUD
+JSON through Hi Rokid, the target is a **Phone Companion + Glasses Shell** platform —
+the glasses behave like a Wear-OS-style companion device, with a real app running on the
+glasses' own YodaOS-Sprite runtime instead of only a Hi-Rokid-rendered overlay. Full
+rationale, assessment of what changes, and the phased plan live in the project memory /
+planning doc from that session; the durable artifacts are:
+
+- `docs/ROKID_RESEARCH.md` Part C — confirms `SessionType.CUSTOM_APP` needs no new SDK
+  surface; it's the same `create()`/`connect()` flow as `CUSTOM_VIEW`, just a different
+  `SessionConfig`.
+- `docs/SHELL_SPIKE_CHECKLIST.md` — the gating feasibility questions (does CUSTOM_APP
+  install+launch work, can the installed app claim HOME, can it reach the phone directly
+  bypassing Hi Rokid, does it receive raw input events) that must be answered on real
+  hardware before the real module split (`:protocol`, `:glasses-shell`) begins.
+- The `:spike-shell` Gradle module — a throwaway probe for those questions, bundled into
+  the Companion app's assets at build time (`app/build.gradle.kts`'s `copySpikeShellApk`
+  task) and triggered via `RokidGlassesBridge.sideloadAndLaunch()` from a button in
+  `MainScreen`.
+- `assistant/AssistantConfig.kt` — the AI backend is now genuinely provider-configurable
+  (`ASSISTANT_PROVIDER` build-time switch) rather than a single hardcoded fallback chain,
+  per the new direction's "configurable AI provider" requirement.
+
+`RokidGlassesBridge`'s existing `CUSTOM_VIEW`/Hi-Rokid-mediated path is **not abandoned**
+— it becomes a permanent fallback tier (Hi Rokid must stay installed regardless, per the
+hard constraint against ever replacing YodaOS or flashing firmware) and the bootstrap
+mechanism the sideload spike itself uses.
+
 ## Current status (2026-08-21)
 
 Foundation phase, freshly scaffolded, builds green, nothing hardware-tested yet:
@@ -169,12 +198,16 @@ in `docs/HARDWARE_ARRIVAL_CHECKLIST.md`. Highlights:
 
 ## Next recommended tasks
 
-1. Pick up `docs/HARDWARE_ARRIVAL_CHECKLIST.md` the day the RV101 arrives — get
-   `RokidGlassesBridge` actually talking to hardware and correct whatever in it turns
-   out to be wrong.
-2. Replace `MockHomeAssistantClient` with a real Home Assistant REST/WebSocket client
+1. Run `docs/HARDWARE_ARRIVAL_CHECKLIST.md` section 2 (authorize) and
+   `docs/SHELL_SPIKE_CHECKLIST.md` (Glasses Shell feasibility spike) on real hardware —
+   this session cannot self-verify hardware behavior; report results back so the module
+   split (Phase 2 of the architecture pivot) can be scored go/amber/no-go.
+2. Once the spike verdict is in: stand up `:protocol` and `:glasses-shell` modules, build
+   the first functional milestone (notification listener + media session on the phone,
+   connection status + notification card + media controls on the glasses).
+3. Replace `MockHomeAssistantClient` with a real Home Assistant REST/WebSocket client
    (long-lived access token, entity queries/controls).
-3. If/when photo→vision queries get built, measure real per-call cost before assuming
+4. If/when photo→vision queries get built, measure real per-call cost before assuming
    it's negligible (see the LLM backend note above) — resize/compress images before
    sending, and consider capping query frequency if cost turns out to matter.
 

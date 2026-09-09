@@ -20,11 +20,14 @@ import kotlinx.coroutines.flow.flowOn
  * phone loss/theft, which is why the key this app uses should carry a spend cap set in
  * the Anthropic Console -- that's the real mitigation, not a proxy server.
  *
- * Model defaults to Haiku 4.5: HUD replies are a sentence or two, and this project has
- * been deliberately cost-conscious throughout. Bump [MODEL] to a Sonnet/Opus tier
- * if quality matters more than per-query cost for your use case.
+ * Model defaults to Haiku 4.5 ([DEFAULT_MODEL]): HUD replies are a sentence or two, and
+ * this project has been deliberately cost-conscious throughout. Pass a Sonnet/Opus model
+ * id via the constructor if quality matters more than per-query cost for your use case.
  */
-class ClaudeAssistantEngine(private val apiKey: String) : AssistantEngine {
+class ClaudeAssistantEngine(
+    private val apiKey: String,
+    private val model: String = DEFAULT_MODEL,
+) : AssistantEngine {
 
     private val client: AnthropicClient by lazy {
         AnthropicOkHttpClient.builder().apiKey(apiKey).build()
@@ -32,7 +35,7 @@ class ClaudeAssistantEngine(private val apiKey: String) : AssistantEngine {
 
     override fun ask(query: String): Flow<String> = flow {
         val params = MessageCreateParams.builder()
-            .model(MODEL)
+            .model(model)
             .maxTokens(MAX_TOKENS)
             .system(SYSTEM_PROMPT)
             .addUserMessage(query)
@@ -54,15 +57,11 @@ class ClaudeAssistantEngine(private val apiKey: String) : AssistantEngine {
         .catch { e -> emit("Couldn't reach the assistant: ${e.message ?: e::class.simpleName}") }
 
     companion object {
-        private const val MODEL = "claude-haiku-4-5"
+        const val DEFAULT_MODEL = "claude-haiku-4-5"
         private const val MAX_TOKENS = 400L
         private const val SYSTEM_PROMPT =
             "You are a voice/HUD assistant displayed on a small glasses HUD. Reply in " +
                 "1-3 short sentences, plain text, no markdown, no headers or bullet lists " +
                 "-- your entire reply needs to be glanceable on a tiny display."
-
-        /** Returns null (caller should fall back to [FakeAssistantEngine]) if [apiKey] is blank. */
-        fun createOrNull(apiKey: String): ClaudeAssistantEngine? =
-            if (apiKey.isBlank()) null else ClaudeAssistantEngine(apiKey)
     }
 }
