@@ -60,7 +60,7 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
      * TODO(hardware): confirm GlassPermission set actually needed for a CUSTOM_VIEW-only
      * HUD app -- MICROPHONE/CAMERA are only relevant once we use those features.
      */
-    suspend fun authorize(activity: Activity): Result<Unit> = suspendCancellableCoroutine { cont ->
+    override suspend fun authorize(activity: Activity): Result<Unit> = suspendCancellableCoroutine { cont ->
         sessionManager.requestAuthorization(
             activity,
             listOf(GlassPermission.MICROPHONE, GlassPermission.CAMERA),

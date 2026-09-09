@@ -1,5 +1,6 @@
 package com.sunlitlabs.rokidassistant.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunlitlabs.rokidassistant.glasses.GlassesConnectionState
@@ -25,10 +27,12 @@ import com.sunlitlabs.rokidassistant.ui.hud.HudSimulator
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
+    val activity = LocalContext.current as Activity
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val hudCard by viewModel.hudCard.collectAsStateWithLifecycle()
     val haStatus by viewModel.haStatus.collectAsStateWithLifecycle()
     val isAsking by viewModel.isAsking.collectAsStateWithLifecycle()
+    val authStatus by viewModel.authStatus.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
 
     Scaffold { padding: PaddingValues ->
@@ -41,9 +45,13 @@ fun MainScreen(viewModel: MainViewModel) {
         ) {
             Text("Rokid Assistant — HUD Simulator", style = MaterialTheme.typography.titleLarge)
             Text("Glasses: ${connectionState.label()}", style = MaterialTheme.typography.bodyMedium)
+            authStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 
             HudSimulator(card = hudCard, modifier = Modifier.fillMaxWidth())
 
+            Button(onClick = { viewModel.authorize(activity) }) {
+                Text("Authorize Glasses")
+            }
             Button(onClick = viewModel::connect, enabled = connectionState != GlassesConnectionState.CONNECTED) {
                 Text("Connect Glasses (simulated)")
             }

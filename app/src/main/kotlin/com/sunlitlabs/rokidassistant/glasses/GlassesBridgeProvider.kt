@@ -10,7 +10,7 @@ import android.content.Context
 object GlassesBridgeProvider {
 
     /** Flip to true once real hardware has been validated end-to-end. */
-    private const val useRealGlasses = false
+    private const val useRealGlasses = true
 
     @Volatile
     private var instance: GlassesBridge? = null

@@ -1,5 +1,6 @@
 package com.sunlitlabs.rokidassistant.ui.screens
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -29,6 +30,20 @@ class MainViewModel(
 
     private val _isAsking = MutableStateFlow(false)
     val isAsking: StateFlow<Boolean> = _isAsking.asStateFlow()
+
+    private val _authStatus = MutableStateFlow<String?>(null)
+    val authStatus: StateFlow<String?> = _authStatus.asStateFlow()
+
+    fun authorize(activity: Activity) {
+        viewModelScope.launch {
+            _authStatus.value = "Requesting authorization…"
+            val result = glassesBridge.authorize(activity)
+            _authStatus.value = result.fold(
+                onSuccess = { "Authorized." },
+                onFailure = { "Authorization failed: ${it.message}" },
+            )
+        }
+    }
 
     fun connect() {
         viewModelScope.launch { glassesBridge.connect() }
