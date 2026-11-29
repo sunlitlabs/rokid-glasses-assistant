@@ -1,7 +1,6 @@
 name: Release
 
-# Only main triggers a release. master is kept as a synced mirror (see README) and does
-# not build its own releases to avoid double-publishing the same commit.
+# Only main triggers a release.
 on:
   push:
     branches: [main]

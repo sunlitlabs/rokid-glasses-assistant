@@ -72,7 +72,7 @@ picture.
 
 ## CI
 
-- Every PR and push to `dev`/`main`/`master` runs `.github/workflows/ci.yml`: compile,
+- Every PR and push to `dev`/`main` runs `.github/workflows/ci.yml`: compile,
   unit tests, lint, and an unsigned debug APK build (uploaded as a workflow artifact).
 - Every push to `main` runs `.github/workflows/release.yml`: unit tests, a signed
   release APK, a GitHub Release with the APK attached, and (once configured) a Firebase
@@ -81,4 +81,4 @@ picture.
 ## Branch strategy
 
 `dev` for day-to-day work (feature/fix branches merge into it), `main` for releases
-(triggers the release workflow), `master` kept as a synced mirror of `main`.
+(triggers the release workflow).
