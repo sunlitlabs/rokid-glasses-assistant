@@ -95,6 +95,15 @@ Community installers (github.com/Anezium/RokidBrew, `CxrLHiRokidSession.kt`) use
 and wait for both `onCXRLConnected` and `onGlassBtConnected`; `GlassesLab.kt` now does the
 same. That this was the cause is a hypothesis until confirmed on hardware.
 
+## Installing needs phone Wi-Fi (2026-12-08)
+
+A fresh Glint install failed three times within 1-2 s with phone Wi-Fi off. The APK travels
+over a direct Wi-Fi link (also stated by Rokid-Nexus and Rokid-APKs). Glint now shows the system Wi-Fi switch and waits for it.
+The install succeeded with Wi-Fi on while the touchpad was tapped to keep the glasses'
+display awake; whether that is required is untested. Rokid's firmware forces a 5 s screen
+timeout (per Rokid-Nexus), and the CXR-L SDK has no call to wake or hold the display.
+Updating over an installed copy has also failed with Wi-Fi on, so that is a separate problem.
+
 ## After that (2026-12-07)
 
 - [x] With the glasses awake, `CXRLink` connect and install work.
