@@ -1,0 +1,63 @@
+package com.sunlitlabs.glint.assistant
+
+import com.anthropic.client.AnthropicClient
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.models.messages.MessageCreateParams
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+/**
+ * Real assistant backend: the Anthropic API, called directly from the phone.
+ *
+ * The API key is the user's own, entered in the app (see [ApiKeyStore]); there is no
+ * server in between. Give the key a spend cap in the Anthropic Console in case the
+ * phone is lost.
+ *
+ * Model defaults to Haiku 4.5 ([DEFAULT_MODEL]): HUD replies are a sentence or two, and
+ * this project has been deliberately cost-conscious throughout. Pass a Sonnet/Opus model
+ * id via the constructor if quality matters more than per-query cost for your use case.
+ */
+class ClaudeAssistantEngine(
+    private val apiKey: String,
+    private val model: String = DEFAULT_MODEL,
+) : AssistantEngine {
+
+    private val client: AnthropicClient by lazy {
+        AnthropicOkHttpClient.builder().apiKey(apiKey).build()
+    }
+
+    override fun ask(query: String): Flow<String> = flow {
+        val params = MessageCreateParams.builder()
+            .model(model)
+            .maxTokens(MAX_TOKENS)
+            .system(SYSTEM_PROMPT)
+            .addUserMessage(query)
+            .build()
+
+        client.messages().createStreaming(params).use { streamResponse ->
+            val events = streamResponse.stream().iterator()
+            val text = StringBuilder()
+            while (events.hasNext()) {
+                val delta = events.next().contentBlockDelta().orElse(null)
+                    ?.delta()?.text()?.orElse(null)
+                    ?: continue
+                text.append(delta.text())
+                emit(text.toString())
+            }
+        }
+    }
+        .flowOn(Dispatchers.IO)
+        .catch { e -> emit("Couldn't reach the assistant: ${e.message ?: e::class.simpleName}") }
+
+    companion object {
+        const val DEFAULT_MODEL = "claude-haiku-4-5"
+        private const val MAX_TOKENS = 400L
+        private const val SYSTEM_PROMPT =
+            "You are a voice/HUD assistant displayed on a small glasses HUD. Reply in " +
+                "1-3 short sentences, plain text, no markdown, no headers or bullet lists " +
+                "-- your entire reply needs to be glanceable on a tiny display."
+    }
+}

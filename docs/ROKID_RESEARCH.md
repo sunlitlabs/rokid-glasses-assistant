@@ -122,7 +122,7 @@ interface IGlassesEventListener {
 - **`SessionConfig.glassesPackageName`**: required even for a `CUSTOM_VIEW` session, but
   nothing in the SDK reveals what value is correct for an app with no on-glasses
   component. `RokidGlassesBridge` currently passes our own applicationId
-  (`com.sunlitlabs.rokidassistant`) as a guess — it may actually need to be an identifier
+  (`com.sunlitlabs.glint`) as a guess — it may actually need to be an identifier
   issued when registering the app on `open.rokid.com`. **Correct this once confirmed.**
 - **CUSTOMVIEW JSON schema**: no schema is published anywhere. `RokidGlassesBridge`
   serializes its own guessed shape (a flat title/lines/footer object, since replaced by `HudViewJson.kt`) — this
@@ -153,7 +153,7 @@ driven by which fields `SessionConfig` was constructed with:
 ```kotlin
 sessionManager.create(SessionConfig(
     SessionType.CUSTOM_APP,
-    glassesPackageName = "com.sunlitlabs.rokidassistant.shell", // the Shell's applicationId
+    glassesPackageName = "com.sunlitlabs.glint.shell", // the Shell's applicationId
     aiInterceptMode, terminatingGracePeriodMs, timeouts,
     viewData = "", viewIconData = "",           // unused for CUSTOM_APP
     glassesActivityName = "<Shell's launcher Activity, fully-qualified>",

@@ -29,8 +29,8 @@ planning doc from that session; the durable artifacts are:
   install+launch work, can the installed app claim HOME, can it reach the phone directly
   bypassing Hi Rokid, does it receive raw input events) that must be answered on real
   hardware before the real module split (`:protocol`, `:glasses-shell`) begins.
-- The `:spike-shell` Gradle module — a throwaway probe for those questions, bundled into
-  the Companion app's assets at build time (`app/build.gradle.kts`'s `copySpikeShellApk`
+- The `:glasses-app` Gradle module — a throwaway probe for those questions, bundled into
+  the Companion app's assets at build time (`app/build.gradle.kts`'s `copyGlassesApk`
   task) and triggered via `RokidGlassesBridge.sideloadAndLaunch()` from a button in
   `MainScreen`.
 - `assistant/AssistantConfig.kt` — the AI backend is now genuinely provider-configurable
@@ -86,8 +86,8 @@ Foundation phase, freshly scaffolded, builds green, nothing hardware-tested yet:
 ## Architecture
 
 ```
-app/src/main/kotlin/com/sunlitlabs/rokidassistant/
-  RokidAssistantApp.kt      Application class; manual DI (3 lazy singletons, no framework)
+app/src/main/kotlin/com/sunlitlabs/glint/
+  GlintApp.kt      Application class; manual DI (3 lazy singletons, no framework)
   MainActivity.kt
   glasses/
     GlassesBridge.kt        The interface. Everything else in the app depends on this,
@@ -106,7 +106,7 @@ app/src/main/kotlin/com/sunlitlabs/rokidassistant/
     screens/                MainScreen (Compose) + MainViewModel
 ```
 
-No DI framework (Hilt/Koin) — three lazily-created singletons in `RokidAssistantApp`
+No DI framework (Hilt/Koin) — three lazily-created singletons in `GlintApp`
 didn't justify one. No multi-module Gradle split — package-level separation inside a
 single `app` module was simpler to set up and build, and the user explicitly asked to
 avoid "enterprise architecture astronautics." Revisit both if the project outgrows this.
