@@ -1,5 +1,6 @@
 package com.sunlitlabs.rokidassistant.glasses
 
+import android.app.Activity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +19,12 @@ interface GlassesBridge {
 
     /** Physical button/gesture events, mic audio callbacks, etc. See [GlassesEvent]. */
     val events: Flow<GlassesEvent>
+
+    /**
+     * One-time user consent hand-off to Hi Rokid; must succeed before [connect]. No-op
+     * success on [MockGlassesBridge], which has no real consent flow to simulate.
+     */
+    suspend fun authorize(activity: Activity): Result<Unit>
 
     suspend fun connect(): Result<Unit>
 

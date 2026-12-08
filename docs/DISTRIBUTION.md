@@ -1,45 +1,29 @@
 # Getting builds onto your phone
 
-## Decision
+## How it works
 
-**Primary path: GitHub Releases + Obtainium.** Every push to `main` builds a signed
-release APK and publishes it as a GitHub Release (`.github/workflows/release.yml`) —
-this works today, with the GitHub auth already set up for this repo, and needs no
-additional account/project setup at all. **Firebase App Distribution is wired in as a
-secondary path** that activates automatically once its secrets are added (see below) —
-useful mainly if you want push-style install notifications instead of checking
-Obtainium.
+Every push to `main` builds a signed release APK and publishes it as a GitHub Release
+(`.github/workflows/release.yml`). The repo is public, and the app updates itself from
+those releases (`update/AppUpdater.kt`): on opening it asks GitHub for the latest
+release and, if that one is newer, shows an **Update** button. No token, Obtainium or
+other account is needed.
 
-This is a deliberate deviation from the original "Firebase is my preferred solution"
-default, made because Firebase requires a real external-account step (a Firebase
-project + a service account) that I can't do for you, while GitHub Releases needed zero
-extra setup and gets you the same "new build → tap update → install" experience.
+- Android always asks you to confirm an install; updates are never silent.
+- Pre-releases are ignored.
+- Debug builds never offer updates (different application id and signing key).
+- The release APK must keep being signed with the same key — see [SIGNING.md](SIGNING.md).
 
-### Comparison
+## First install (once)
 
-| | one-time setup | ongoing friction | private-repo support | CI automation | reliability |
-|---|---|---|---|---|---|
-| **GitHub Releases + Obtainium** | Install Obtainium, add this repo once with a GitHub PAT | Obtainium checks in the background, notifies, tap to install | Yes (PAT) | `softprops/action-gh-release`, already wired | GitHub's own release infra; very high |
-| Firebase App Distribution | Create Firebase project, add Android app, create a service account, add testers group, install Firebase App Tester on phone | Push notification/email per build, tap to install | Yes | `wzieba/Firebase-Distribution-Github-Action`, wired but inactive until secrets exist | Google-hosted; very high |
-| Google Play internal testing | Play Console account/fees, app listing, internal track setup | Auto-updates like any Play app | Yes (internal track) | Needs Play publishing API + service account | Highest, but heaviest one-time setup |
-| Manual APK transfer | None | You, manually, every time | N/A | N/A | Exactly what this project exists to avoid |
+1. On the phone, open the repo's latest release on GitHub and download the APK.
+2. Open it and allow your browser to install unknown apps.
+3. The first time you tap **Update** inside the app, Android asks you to allow installs
+   from the app itself. Allow it, then tap **Update** again.
 
-## Your phone setup (do this once)
+## Because the repo is public
 
-1. Install [Obtainium](https://github.com/ImranR98/Obtainium) from its own GitHub
-   Releases (it's not on the Play Store) — it's the app that turns "new GitHub Release"
-   into "tap to update" on your Galaxy S24 FE.
-2. Generate a GitHub **fine-grained personal access token** scoped to just this repo,
-   read-only on Contents (Settings → Developer settings → Personal access tokens →
-   Fine-grained tokens). This is what lets Obtainium see releases on a private repo.
-3. In Obtainium: Add App → paste this repo's URL → when prompted for a source, give it
-   the PAT from step 2. Obtainium will pick up the current release immediately and check
-   for new ones automatically afterward.
-4. Install the APK Obtainium offers you the first time (Android will ask you to allow
-   installs from Obtainium — allow it, once).
-
-From then on: new build lands on `main` → release workflow runs → Obtainium notices →
-you tap update → done.
+Never build a secret into the APK. The Anthropic API key is entered in the app and
+stored only on the phone.
 
 ## Optional: also enabling Firebase App Distribution
 
@@ -71,5 +55,5 @@ GitHub Release.
 ## Fallback
 
 Every release is also just sitting on the repo's Releases page as a normal APK download
-— if Obtainium and Firebase are both ever unavailable, that's always there as a manual
+— if the in-app updater and Firebase are both ever unavailable, that's always there as a manual
 fallback.

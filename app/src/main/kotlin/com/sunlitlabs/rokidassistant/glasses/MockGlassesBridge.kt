@@ -1,5 +1,6 @@
 package com.sunlitlabs.rokidassistant.glasses
 
+import android.app.Activity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,8 @@ class MockGlassesBridge : GlassesBridge {
     private val _hudState = MutableStateFlow<HudCard?>(null)
     /** The card currently "on screen", for the HUD simulator UI to render. */
     val hudState: StateFlow<HudCard?> = _hudState.asStateFlow()
+
+    override suspend fun authorize(activity: Activity): Result<Unit> = Result.success(Unit)
 
     override suspend fun connect(): Result<Unit> {
         _connectionState.value = GlassesConnectionState.CONNECTING

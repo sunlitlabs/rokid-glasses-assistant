@@ -138,6 +138,66 @@ interface IGlassesEventListener {
 
 ---
 
+## Part C: `SessionType.CUSTOM_APP` install/launch path (decompiled 2026-09-08)
+
+Researched for the Glasses Shell feasibility spike (see `docs/SHELL_SPIKE_CHECKLIST.md`) —
+the question was whether sideloading a real APK onto the glasses via CXR-L needs a new,
+undiscovered public API call. It doesn't.
+
+**Key finding: `CUSTOM_APP` reuses the exact same `create()`/`connect()` flow as
+`CUSTOM_VIEW`.** There is no separate public "install" method on `CxrSession` or
+`CxrSessionManager` — both interfaces expose the identical method set regardless of
+`SessionType`. The install/launch behavior is entirely internal to `CxrSessionImpl`,
+driven by which fields `SessionConfig` was constructed with:
+
+```kotlin
+sessionManager.create(SessionConfig(
+    SessionType.CUSTOM_APP,
+    glassesPackageName = "com.sunlitlabs.rokidassistant.shell", // the Shell's applicationId
+    aiInterceptMode, terminatingGracePeriodMs, timeouts,
+    viewData = "", viewIconData = "",           // unused for CUSTOM_APP
+    glassesActivityName = "<Shell's launcher Activity, fully-qualified>",
+    glassesApkPath = "<local filesystem path to the Shell APK, on the phone>",
+))
+session.connect(token)  // same call as CUSTOM_VIEW
+```
+
+**How this was confirmed:** `CxrSessionImpl` (the class behind `CxrSession`) holds a
+private `ExternalAppClient` instance (the *legacy* surface) and delegates to it
+internally. Decompiling both classes together shows the real mechanism:
+
+- `ExternalAppClient` (legacy surface, `com.rokid.sprite.aiapp.externalapp.example`) has
+  the actual sideload primitives: `appIsInstalled(cbk)`, `appUploadAndInstall(apkPath:
+  String, cbk)`, `appStart(activityOrPackage: String, cbk)` (plus a
+  `appStart(String, Boolean, cbk)` overload), `appStop(cbk)`, `appUninstall(cbk)`.
+- The callback interface for all of these, `IGlassAppCbk`, has exactly the methods
+  you'd expect for that lifecycle: `onQueryAppResult`, `onInstallAppResult`,
+  `onOpenAppResult`, `onGlassAppResume`, `onStopAppResult`, `onUnInstallAppResult`
+  (all `(Boolean) -> Unit`).
+- `CxrSessionImpl` has private helpers `createInstallChainCallback(apkPath: String):
+  IGlassAppCbk` and `createGlassAppCallback(): IGlassAppCbk`, plus a volatile
+  `installInProgress` flag — i.e. `connect()` on a `CUSTOM_APP` session internally
+  drives: query-installed → (if needed) upload+install → start the activity → wait for
+  `onGlassAppResume`/`onOpenAppResult` → transition the session to `Started`, firing the
+  same `ISessionLifecycleCbk`/`onConnectResult` callbacks `RokidGlassesBridge` already
+  listens to for `CUSTOM_VIEW`.
+
+**What this means for `RokidGlassesBridge`:** no new SDK surface to bind against — only
+a second `SessionConfig` factory (`CUSTOM_APP` instead of `CUSTOM_VIEW`) and a way to get
+the built Shell APK onto the phone's local filesystem at a path `ExternalAppClient` can
+read (a plain `String` path — a `content://` URI is unconfirmed to work, since the legacy
+API predates scoped storage; ship the APK as an app asset/resource, or download it to app
+-private storage, and pass that file's absolute path). See `RokidGlassesBridge.sideloadAndLaunch()`.
+
+**Still unverified (needs real hardware — tracked in `docs/SHELL_SPIKE_CHECKLIST.md`):**
+whether this actually installs+launches on real YodaOS-Sprite hardware, whether the
+launched app can register as `HOME`, whether it can reach the phone directly over plain
+Android BLE/socket APIs once running (bypassing Hi Rokid for message traffic), and
+whether it receives real `KeyEvent`/`MotionEvent` input the way no CXR-L-mediated code
+ever could.
+
+---
+
 ## Part A: web research (context and things the AAR can't tell you)
 
 **Disambiguation**: "Rokid Glasses RV101" and "Rokid Glasses" (the ~$699 consumer

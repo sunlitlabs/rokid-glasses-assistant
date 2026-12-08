@@ -3,6 +3,12 @@
 For the day the RV101 shows up. Practical, not exhaustive — check things off, note
 surprises inline or as new TODOs in `RokidGlassesBridge.kt` / `docs/ROKID_RESEARCH.md`.
 
+Once section 2 (authorize) below works, see
+[SHELL_SPIKE_CHECKLIST.md](SHELL_SPIKE_CHECKLIST.md) for the Glasses Shell feasibility
+spike — a separate, higher-priority set of questions for the Phone Companion + Glasses
+Shell architecture pivot described in `docs/AI_HANDOFF.md`. Sections 3+ below (CUSTOM_VIEW
+HUD rendering, mic, camera, etc.) now describe the *fallback tier*, not the primary path.
+
 ## 0. Before touching code
 
 - [ ] Charge the glasses and the (optional) charging case.

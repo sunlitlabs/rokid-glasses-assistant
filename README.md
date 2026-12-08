@@ -10,7 +10,7 @@ full architecture and current status.
 
 ## Status
 
-Foundation phase. No physical glasses yet — everything runs against a simulated HUD.
+Hardware testing. The Glasses Shell spike is under way (docs/SHELL_SPIKE_CHECKLIST.md).
 See [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md) for what's done and what's next, and
 [docs/HARDWARE_ARRIVAL_CHECKLIST.md](docs/HARDWARE_ARRIVAL_CHECKLIST.md) for the day the
 RV101 shows up.
@@ -33,7 +33,7 @@ what the demo buttons do.
 ```
 app/src/main/kotlin/com/sunlitlabs/rokidassistant/
   glasses/          GlassesBridge interface + MockGlassesBridge + RokidGlassesBridge
-  assistant/         Fake streaming assistant engine (real LLM backend: future work)
+  assistant/         Claude backend (your own API key, entered in the app) plus a fake engine
   integrations/
     homeassistant/    Mock Home Assistant client
   ui/                Compose UI, including the HUD simulator
@@ -56,4 +56,4 @@ docs/                Architecture, setup, Rokid research, signing, hardware chec
 
 ## License
 
-Private project, not licensed for external use.
+No license is granted. The source is public to read; all rights reserved.
