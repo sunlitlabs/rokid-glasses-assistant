@@ -22,10 +22,12 @@ work -- this spike reuses the same `authToken`.
 
 ## Questions to answer, in order
 
-- [ ] **1. Does CXR-L actually install and launch the spike APK on the glasses at all?**
+- [x] **1. Does CXR-L actually install and launch the spike APK on the glasses at all?**
       Look for "SPIKE SHELL" / `Build.MODEL=...` / `onCreate` appearing on the glasses
       display after tapping the button. If the phone reports failure, note the
       `SessionErrorCode` shown in the status text.
+      **Result (2026-12-07): sideload works** on a retry. The first attempt failed with
+      `GLASSES_APP_INSTALL_FAILED`; the cause was not confirmed.
 - [ ] **2. Does it register as YodaOS-Sprite's HOME?** The spike's manifest declares
       both `LAUNCHER` and `HOME`/`DEFAULT` intent-filter categories
       (`spike-shell/src/main/AndroidManifest.xml`). After it launches once, try: press

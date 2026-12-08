@@ -84,13 +84,19 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
         val token = authToken
             ?: return Result.failure(IllegalStateException("Call authorize(activity) before connect()"))
 
-        _connectionState.value = GlassesConnectionState.CONNECTING
-
-        val activeSession = session ?: sessionManager.create(defaultSessionConfig()).also {
-            session = it
-            it.addLifecycleCallback(lifecycleCallback)
-            it.addGlassesEventListener(glassesEventListener)
+        val activeSession = try {
+            closeOpenSession()
+            sessionManager.create(defaultSessionConfig()).also {
+                session = it
+                it.addLifecycleCallback(lifecycleCallback)
+                it.addGlassesEventListener(glassesEventListener)
+            }
+        } catch (e: IllegalStateException) {
+            _connectionState.value = GlassesConnectionState.DISCONNECTED
+            return Result.failure(e)
         }
+
+        _connectionState.value = GlassesConnectionState.CONNECTING
 
         return suspendCancellableCoroutine { cont ->
             pendingConnect = { success, message ->
@@ -108,14 +114,18 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
 
     private var pendingConnect: ((Boolean, String) -> Unit)? = null
 
-    private var spikeSession: CxrSession? = null
+    /** The SDK allows one session at a time, and create() throws while another is open. */
+    private fun closeOpenSession() {
+        sessionManager.getSession()?.close()
+        session = null
+    }
 
     /**
      * Glasses Shell feasibility spike (docs/SHELL_SPIKE_CHECKLIST.md question 1): sideload
      * and launch [apkPath] on the glasses via a `CUSTOM_APP` session, reusing the same
      * create()/connect() flow CUSTOM_VIEW uses -- see docs/ROKID_RESEARCH.md Part C for
-     * why no separate install call is needed. Kept as its own session (not [session]) so
-     * it doesn't disturb the CUSTOM_VIEW fallback tier.
+     * why no separate install call is needed. Replaces any open session, since the SDK
+     * allows only one.
      */
     suspend fun sideloadAndLaunch(
         packageName: String,
@@ -136,7 +146,12 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
             activityName,
             apkPath,
         )
-        val spike = sessionManager.create(config).also { spikeSession = it }
+        val spike = try {
+            closeOpenSession()
+            sessionManager.create(config)
+        } catch (e: IllegalStateException) {
+            return Result.failure(e)
+        }
 
         return suspendCancellableCoroutine { cont ->
             spike.addLifecycleCallback(object : ISessionLifecycleCbk {
@@ -146,6 +161,8 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
                 override fun onSessionTerminating(reason: TerminatingReason, gracePeriodMs: Long) = Unit
                 override fun onSessionClosed(reason: CloseReason) = Unit
                 override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
+                    // The SDK may report again later; resuming twice would crash.
+                    if (!cont.isActive) return
                     if (success) {
                         cont.resume(Result.success(Unit))
                     } else {

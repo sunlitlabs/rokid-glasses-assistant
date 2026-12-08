@@ -56,7 +56,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 Text("Sideload Spike Shell")
             }
             Button(onClick = viewModel::connect, enabled = connectionState != GlassesConnectionState.CONNECTED) {
-                Text("Connect Glasses (simulated)")
+                Text("Connect Glasses")
             }
             Button(onClick = viewModel::showGreeting) {
                 Text("Show HUD Message")
