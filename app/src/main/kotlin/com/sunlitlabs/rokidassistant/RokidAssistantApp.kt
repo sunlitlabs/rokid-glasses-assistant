@@ -9,6 +9,7 @@ import com.sunlitlabs.rokidassistant.glasses.GlassesBridge
 import com.sunlitlabs.rokidassistant.glasses.GlassesBridgeProvider
 import com.sunlitlabs.rokidassistant.glasses.GlassesLab
 import com.sunlitlabs.rokidassistant.glasses.RokidGlassesBridge
+import com.sunlitlabs.rokidassistant.update.UpdateController
 
 /**
  * Deliberately not using a DI framework (Hilt/Koin) -- a few lazily-created singletons
@@ -17,6 +18,7 @@ import com.sunlitlabs.rokidassistant.glasses.RokidGlassesBridge
 class RokidAssistantApp : Application() {
 
     val glassesBridge: GlassesBridge by lazy { GlassesBridgeProvider.get(this) }
+    val updates: UpdateController by lazy { UpdateController(this) }
     val apiKeyStore: ApiKeyStore by lazy { ApiKeyStore(this) }
     val assistantEngine: AssistantEngine by lazy {
         ConfigurableAssistantEngine {
