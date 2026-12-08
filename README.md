@@ -1,6 +1,6 @@
-# Rokid Glasses Assistant
+# Glint
 
-An Android phone app that will run a custom AI-assistant/HUD experience on Rokid
+Glint (repository `rokid-glasses-assistant`) is an Android phone app that will run a custom AI-assistant/HUD experience on Rokid
 Display glasses (Rokid Glasses / RV101), built before the hardware itself arrives.
 
 The phone does the thinking (assistant orchestration, speech, LLM access, Home

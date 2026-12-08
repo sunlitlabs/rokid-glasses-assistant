@@ -44,7 +44,7 @@ fun MainScreen() {
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("Rokid Assistant", style = MaterialTheme.typography.titleLarge)
+                Text("Glint", style = MaterialTheme.typography.titleLarge)
                 UpdateBanner(app.updates)
             }
             TabRow(selectedTabIndex = tab) {
