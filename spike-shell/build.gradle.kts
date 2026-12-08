@@ -1,9 +1,17 @@
-// Throwaway module -- see docs/SHELL_SPIKE_CHECKLIST.md. Deliberately dependency-light
-// (plain Views, no Compose) since this runs on YodaOS-Sprite, an environment we have no
-// prior compatibility data for.
+// The glasses app. Deliberately dependency-light (plain Views, no Compose) since it runs
+// on YodaOS-Sprite. The Companion bundles it and installs it over CXR-L.
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+}
+
+// The release key, when present (CI). The glasses only accept an update signed with the
+// same key as the installed copy, and CI's throwaway debug key differs on every run.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -11,13 +19,28 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Changed whenever the glasses app changes: CXR-L only launches an app that is
-        // already installed, it does not update it.
-        applicationId = "com.sunlitlabs.rokidassistant.shell2"
+        applicationId = "com.sunlitlabs.rokidassistant.glasses"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "spike"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("APP_VERSION_NAME") ?: "dev"
+    }
+
+    signingConfigs {
+        if (keystoreProperties.containsKey("storeFile")) {
+            create("stable") {
+                storeFile = rootProject.file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfigs.findByName("stable")?.let { signingConfig = it }
+        }
     }
 
     compileOptions {

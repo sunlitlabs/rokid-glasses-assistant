@@ -94,3 +94,13 @@ phone Wi-Fi on and both devices rebooted. It starts as soon as the Hi Rokid serv
 Community installers (github.com/Anezium/RokidBrew, `CxrLHiRokidSession.kt`) use `CXRLink`
 and wait for both `onCXRLConnected` and `onGlassBtConnected`; `GlassesLab.kt` now does the
 same. That this was the cause is a hypothesis until confirmed on hardware.
+
+## After that (2026-12-07)
+
+- [x] With the glasses awake, `CXRLink` connect and install work.
+- [ ] Connect wakes sleeping glasses (the glasses app takes a wake lock; the phone pokes
+      a launch if the glasses don't report in).
+- [ ] Repeating messages continue with the phone app in the background (`LinkService`).
+- [ ] The glasses app updates in place on the next release. It is now
+      `com.sunlitlabs.rokidassistant.glasses`, signed with the release key; no more
+      renaming it per change.
