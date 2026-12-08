@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.sunlitlabs.glint.BuildConfig
 import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.Settings
 import com.rokid.cxr.Caps
 import com.rokid.cxr.link.CXRLink
 import com.rokid.cxr.link.callbacks.ICXRLinkCbk
@@ -37,6 +39,9 @@ enum class LinkState(val label: String) {
 
 /** Progress of installing the glasses app, for showing next to the button. */
 data class GlassesUpdate(val message: String, val running: Boolean = false)
+
+/** The app file travels over a direct Wi-Fi link, so installing needs the radio on. */
+private const val NEEDS_WIFI = "Turn on your phone's Wi-Fi to install the glasses app. It doesn't need to join a network."
 
 /**
  * The link to our glasses app (the `:glasses-app` module): authorizes, installs and
@@ -180,7 +185,8 @@ class GlassesLink(
             override fun onCustomCmdResult(key: String, payload: ByteArray) = onMain(newLink) {
                 val text = runCatching { Caps.fromBytes(payload).at(0).string }
                     .getOrElse { "${payload.size} unreadable bytes" }
-                note("glasses [$key] $text")
+                // Hi Rokid's proxy chatter would push everything else out of the log.
+                if (key != "Proxy") note("glasses [$key] $text")
                 if (key == TO_PHONE) {
                     appAnswered = true
                     // The glasses app says this itself when something covers or stops it.
@@ -205,6 +211,24 @@ class GlassesLink(
             // This can answer long after the running app has already connected us.
             if (_state.value == LinkState.CONNECTED) return@onMain
             wasInstalled = installed || appAnswered
+            if (!wifiOn()) {
+                if (wasInstalled) {
+                    note("Phone Wi-Fi is off, so not updating. Opening the copy already there.")
+                    return@onMain launchApp()
+                }
+                installing = true
+                limit(WIFI_WAIT_SECONDS + 10, NEEDS_WIFI)
+                scope.launch {
+                    val on = awaitWifi()
+                    if (link !== owner) return@launch
+                    if (on) install() else fail(NEEDS_WIFI)
+                }
+                return@onMain
+            }
+            install()
+        }
+
+        private fun install() {
             note(if (wasInstalled) "Updating the glasses app…" else "Installing the glasses app…")
             installing = true
             limit(120, "No answer while installing the glasses app.")
@@ -213,8 +237,7 @@ class GlassesLink(
 
         override fun onInstallAppResult(success: Boolean) = onMain(owner) {
             installing = false
-            val wifi = context.getSystemService(WifiManager::class.java).isWifiEnabled
-            val failure = "The glasses app failed to install. Phone Wi-Fi is ${if (wifi) "on" else "OFF"}."
+            val failure = "The glasses app failed to install. Phone Wi-Fi is ${if (wifiOn()) "on" else "OFF"}."
             if (success) {
                 prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                 note("Installed.")
@@ -255,6 +278,32 @@ class GlassesLink(
     /** SDK callbacks arrive on other threads, possibly after the link was dropped. */
     private fun onMain(owner: CXRLink, block: () -> Unit) {
         scope.launch { if (link === owner) block() }
+    }
+
+    private fun wifiOn() = context.getSystemService(WifiManager::class.java).isWifiEnabled
+
+    /**
+     * The glasses app travels over a direct Wi-Fi link. Apps may not switch Wi-Fi on, so
+     * this shows the system's switch and waits for it. False if it stays off.
+     */
+    private suspend fun awaitWifi(): Boolean {
+        if (wifiOn()) return true
+        note(NEEDS_WIFI)
+        val panel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Settings.Panel.ACTION_WIFI
+        } else {
+            Settings.ACTION_WIFI_SETTINGS
+        }
+        runCatching { context.startActivity(Intent(panel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        repeat(WIFI_WAIT_SECONDS) {
+            delay(1_000)
+            if (wifiOn()) {
+                note("Wi-Fi is on.")
+                delay(2_000) // let the radio finish starting
+                return true
+            }
+        }
+        return false
     }
 
     private fun upOrDown(up: Boolean) = if (up) "connected" else "not connected"
@@ -342,9 +391,16 @@ class GlassesLink(
         if (active == null || _state.value != LinkState.CONNECTED) return finishUpdate("Connect first.")
         if (installing) return
         installing = true
-        note("Updating the glasses app…")
         // Counts up, so a slow install doesn't look like a dead button.
         updateJob = scope.launch {
+            _update.value = GlassesUpdate(if (wifiOn()) "Starting…" else NEEDS_WIFI, running = true)
+            if (!awaitWifi()) {
+                installing = false
+                return@launch finishUpdate(NEEDS_WIFI)
+            }
+            note("Updating the glasses app…")
+            upload(active)
+            if (!installing) return@launch // it could not start
             for (second in 0 until UPDATE_LIMIT_SECONDS) {
                 _update.value = GlassesUpdate("Sending to the glasses… ${second}s (can take 2 minutes)", running = true)
                 delay(1_000)
@@ -352,6 +408,9 @@ class GlassesLink(
             installing = false
             finishUpdate("No answer after 2 minutes. Wake the glasses and try again.")
         }
+    }
+
+    private fun upload(active: CXRLink) {
         val accepted = runCatching {
             active.appUploadAndInstall(
                 File(context.filesDir, APK_ASSET).absolutePath,
@@ -412,6 +471,7 @@ class GlassesLink(
 
     private companion object {
         const val UPDATE_LIMIT_SECONDS = 120
+        const val WIFI_WAIT_SECONDS = 60
 
         /** Installed, but not by this version of the phone app. */
         const val OTHER_BUILD = 1
