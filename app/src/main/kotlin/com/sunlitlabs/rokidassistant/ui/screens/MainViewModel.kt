@@ -51,7 +51,13 @@ class MainViewModel(
     }
 
     fun connect() {
-        viewModelScope.launch { glassesBridge.connect() }
+        viewModelScope.launch {
+            _authStatus.value = "Connecting…"
+            _authStatus.value = glassesBridge.connect().fold(
+                onSuccess = { "Connected." },
+                onFailure = { "Connect failed: ${it.message}" },
+            )
+        }
     }
 
     /**
