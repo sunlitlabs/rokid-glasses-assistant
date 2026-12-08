@@ -72,12 +72,14 @@ still untested and is the next thing to prove.
 
 ## Second round: messaging, assistant, home app, buttons
 
-Run from the app's **Glasses tests** section (`GlassesLab.kt`), which replaces the old
-Sideload button. The glasses app installs under `com.sunlitlabs.rokidassistant.shell`.
+Run from the app (`GlassesLab.kt`); **Connect** replaces the old
+Sideload button. The glasses app installs under `com.sunlitlabs.rokidassistant.shell2`.
 CXR-L launches an installed app without updating it, so change that id whenever the
 glasses app changes, until updating it is solved.
 
-- [ ] Phone to glasses, and glasses to phone, messages arrive.
+- [x] Phone to glasses, and glasses to phone, messages arrive (2026-12-07), including
+      while the glasses app is behind another screen. The session itself ends when the
+      app leaves the front (`GLASSES_APP_EXIT`).
 - [ ] Repeating messages continue with the phone locked.
 - [ ] Press and hold reports `ASSISTANT WOKE`; with "Blocking Rokid Assistant", does the
       built-in assistant stay quiet?
