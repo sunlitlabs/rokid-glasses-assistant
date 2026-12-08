@@ -2,6 +2,7 @@ package com.sunlitlabs.rokidassistant.glasses
 
 import android.app.Activity
 import android.content.Context
+import android.net.wifi.WifiManager
 import com.rokid.cxr.Caps
 import com.rokid.cxr.session.AiInterceptMode
 import com.rokid.cxr.session.CloseReason
@@ -66,12 +67,18 @@ class GlassesLab(
         _log.update { (listOf("$time  $line") + it).take(80) }
     }
 
+    private val _problem = MutableStateFlow<String?>(null)
+
+    /** Why the last connection attempt failed, in words for the screen. */
+    val problem = _problem.asStateFlow()
+
     private val _state = MutableStateFlow(LinkState.DISCONNECTED)
     val state = _state.asStateFlow()
 
     /** Authorizes if needed, then opens a session, which wakes the glasses. */
     fun connect(activity: Activity, blockRokidAssistant: Boolean) {
         if (_state.value != LinkState.DISCONNECTED) return
+        _problem.value = null
         _state.value = LinkState.CONNECTING
         scope.launch {
             try {
@@ -110,9 +117,26 @@ class GlassesLab(
                 throw e
             } catch (e: Exception) {
                 _state.value = LinkState.DISCONNECTED
-                note("Could not connect: ${e.message}")
+                fail("Could not connect: ${e.message}")
             }
         }
+    }
+
+    private fun fail(message: String) {
+        _problem.value = message
+        note(message)
+    }
+
+    private fun launchProblem(error: SessionErrorCode?): String {
+        val wifiOn = context.getSystemService(WifiManager::class.java).isWifiEnabled
+        val hint = if (error != SessionErrorCode.GLASSES_APP_INSTALL_FAILED) {
+            ""
+        } else if (!wifiOn) {
+            " Phone Wi-Fi is off; turn it on and try again."
+        } else {
+            " Phone Wi-Fi is on. Try restarting the glasses and checking Hi Rokid shows them connected."
+        }
+        return "Launch failed: $error.$hint"
     }
 
     fun disconnect() {
@@ -170,7 +194,7 @@ class GlassesLab(
         }
         override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
             if (!success) _state.value = LinkState.DISCONNECTED
-            note(if (success) "glasses app launched" else "launch failed: $errorCode")
+            if (success) note("glasses app launched") else fail(launchProblem(errorCode))
         }
     }
 
