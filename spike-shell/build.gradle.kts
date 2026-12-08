@@ -13,7 +13,7 @@ android {
     defaultConfig {
         // Changed whenever the glasses app changes: CXR-L only launches an app that is
         // already installed, it does not update it.
-        applicationId = "com.sunlitlabs.rokidassistant.shell"
+        applicationId = "com.sunlitlabs.rokidassistant.shell2"
         minSdk = 28
         targetSdk = 35
         versionCode = 1

@@ -1,5 +1,6 @@
 package com.sunlitlabs.rokidassistant.glasses
 
+import android.app.Activity
 import android.content.Context
 import com.rokid.cxr.Caps
 import com.rokid.cxr.session.AiInterceptMode
@@ -19,6 +20,7 @@ import com.rokid.cxr.session.TerminatingReason
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,12 +32,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Whether a session with the glasses app is open. */
+enum class LinkState(val label: String) {
+    DISCONNECTED("Not connected"),
+    CONNECTING("Connecting…"),
+    CONNECTED("Connected"),
+}
+
 /**
- * Hardware tests for the glasses app (the `:spike-shell` module): installs and launches
- * it, exchanges messages with it, and logs what the glasses tell the phone. See
+ * The link to our glasses app (the `:spike-shell` module): authorizes, launches it (which
+ * also wakes the glasses), exchanges messages, and logs what the glasses tell the phone.
+ * The SDK ends the session when the glasses app leaves the front. See
  * docs/SHELL_SPIKE_CHECKLIST.md.
  */
-class GlassesLab(private val context: Context, private val token: () -> String?) {
+class GlassesLab(
+    private val context: Context,
+    private val bridge: GlassesBridge,
+    private val token: () -> String?,
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val manager by lazy { CxrSessionManager.getInstance(context) }
@@ -52,10 +66,20 @@ class GlassesLab(private val context: Context, private val token: () -> String?)
         _log.update { (listOf("$time  $line") + it).take(80) }
     }
 
-    fun start(blockRokidAssistant: Boolean) {
-        val authToken = token() ?: return note("Tap Authorize Glasses first.")
+    private val _state = MutableStateFlow(LinkState.DISCONNECTED)
+    val state = _state.asStateFlow()
+
+    /** Authorizes if needed, then opens a session, which wakes the glasses. */
+    fun connect(activity: Activity, blockRokidAssistant: Boolean) {
+        if (_state.value != LinkState.DISCONNECTED) return
+        _state.value = LinkState.CONNECTING
         scope.launch {
             try {
+                if (token() == null) {
+                    note("Authorizing…")
+                    bridge.authorize(activity).getOrThrow()
+                }
+                val authToken = checkNotNull(token()) { "No authorization token" }
                 val apk = withContext(Dispatchers.IO) {
                     File(context.filesDir, APK_ASSET).also { out ->
                         context.assets.open(APK_ASSET).use { input ->
@@ -63,7 +87,12 @@ class GlassesLab(private val context: Context, private val token: () -> String?)
                         }
                     }
                 }
-                manager.getSession()?.close()
+                // Reopening at once makes the glasses report the old app exiting, which
+                // kills the new session.
+                manager.getSession()?.let {
+                    it.close()
+                    delay(2_000)
+                }
                 val mode = if (blockRokidAssistant) AiInterceptMode.BLOCK_AI else AiInterceptMode.ALLOW_WITH_PAUSE
                 note("Starting glasses app ($mode)…")
                 session = manager.create(
@@ -77,14 +106,26 @@ class GlassesLab(private val context: Context, private val token: () -> String?)
                     it.addCustomCmdCallback(messages)
                     it.connect(authToken)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                note("Could not start: ${e.message}")
+                _state.value = LinkState.DISCONNECTED
+                note("Could not connect: ${e.message}")
             }
         }
     }
 
+    fun disconnect() {
+        ticker?.cancel()
+        ticker = null
+        manager.getSession()?.close()
+        session = null
+        _state.value = LinkState.DISCONNECTED
+    }
+
     fun send(text: String) {
-        val active = session ?: return note("Start the glasses app first.")
+        val active = session
+        if (active == null || _state.value != LinkState.CONNECTED) return note("Not connected, not sent: $text")
         val result = active.sendCustomCmd(TO_GLASSES, Caps().apply { write(text) }, ByteArray(0))
         note(if (result.isSuccess) "sent: $text" else "send failed: ${result.message}")
     }
@@ -115,14 +156,22 @@ class GlassesLab(private val context: Context, private val token: () -> String?)
     }
 
     private val lifecycle = object : ISessionLifecycleCbk {
-        override fun onSessionStarted() = note("session started")
+        override fun onSessionStarted() {
+            _state.value = LinkState.CONNECTED
+            note("connected")
+        }
         override fun onSessionPaused(reason: PausedReason) = note("session paused: $reason")
         override fun onSessionResumed() = note("session resumed")
         override fun onSessionTerminating(reason: TerminatingReason, gracePeriodMs: Long) =
             note("session ending: $reason")
-        override fun onSessionClosed(reason: CloseReason) = note("session closed: $reason")
-        override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) =
+        override fun onSessionClosed(reason: CloseReason) {
+            _state.value = LinkState.DISCONNECTED
+            note("disconnected: $reason")
+        }
+        override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
+            if (!success) _state.value = LinkState.DISCONNECTED
             note(if (success) "glasses app launched" else "launch failed: $errorCode")
+        }
     }
 
     private val events = object : IGlassesEventListener {
@@ -139,7 +188,7 @@ class GlassesLab(private val context: Context, private val token: () -> String?)
 
     private companion object {
         const val APK_ASSET = "spike-shell-debug.apk"
-        const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell"
+        const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell2"
         const val SHELL_ACTIVITY = "com.sunlitlabs.rokidassistant.shellspike.SpikeActivity"
 
         // Must match PhoneLink in the glasses app.

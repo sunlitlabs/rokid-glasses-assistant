@@ -3,40 +3,46 @@ package com.sunlitlabs.rokidassistant.ui.screens
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sunlitlabs.rokidassistant.glasses.GlassesConnectionState
-import com.sunlitlabs.rokidassistant.ui.hud.HudSimulator
+import com.sunlitlabs.rokidassistant.RokidAssistantApp
+import com.sunlitlabs.rokidassistant.glasses.LinkState
 import com.sunlitlabs.rokidassistant.update.UpdateSection
+import kotlinx.coroutines.launch
 
 @Composable
-fun MainScreen(viewModel: MainViewModel) {
+fun MainScreen() {
     val activity = LocalContext.current as Activity
-    val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
-    val hudCard by viewModel.hudCard.collectAsStateWithLifecycle()
-    val haStatus by viewModel.haStatus.collectAsStateWithLifecycle()
-    val isAsking by viewModel.isAsking.collectAsStateWithLifecycle()
-    val authStatus by viewModel.authStatus.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
+    val app = activity.application as RokidAssistantApp
+    val lab = app.glassesLab
+    val state by lab.state.collectAsStateWithLifecycle()
+    val log by lab.log.collectAsStateWithLifecycle()
+    var blockAssistant by rememberSaveable { mutableStateOf(false) }
+    val connected = state == LinkState.CONNECTED
 
-    Scaffold { padding: PaddingValues ->
+    Scaffold { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -45,62 +51,75 @@ fun MainScreen(viewModel: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Rokid Assistant", style = MaterialTheme.typography.titleLarge)
-            Text("Glasses: ${connectionState.label()}", style = MaterialTheme.typography.bodyMedium)
-            authStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             UpdateSection()
-
-            HudSimulator(card = hudCard, modifier = Modifier.fillMaxWidth())
-
-            Button(onClick = { viewModel.authorize(activity) }) {
-                Text("Authorize Glasses")
-            }
-            Button(onClick = viewModel::connect, enabled = connectionState != GlassesConnectionState.CONNECTED) {
-                Text("Connect Glasses")
-            }
-            Button(onClick = viewModel::showGreeting) {
-                Text("Show HUD Message")
-            }
-            Button(onClick = viewModel::updateGreeting) {
-                Text("Update Message In Place")
-            }
-            Button(onClick = viewModel::closeHud) {
-                Text("Close HUD")
-            }
-
-            Text("Assistant", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Ask something (try \"weather\" or \"lights\")") },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Text("Glasses: ${state.label}", style = MaterialTheme.typography.titleMedium)
             Button(
-                onClick = { viewModel.askAssistant(query) },
-                enabled = !isAsking && query.isNotBlank(),
+                onClick = {
+                    if (state == LinkState.DISCONNECTED) lab.connect(activity, blockAssistant) else lab.disconnect()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (state == LinkState.DISCONNECTED) "Connect" else "Disconnect") }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(if (isAsking) "Streaming..." else "Ask Assistant")
+                Switch(
+                    checked = blockAssistant,
+                    onCheckedChange = { blockAssistant = it },
+                    enabled = state == LinkState.DISCONNECTED,
+                )
+                Text("Block Rokid's assistant")
             }
 
-            GlassesLabSection()
+            AskSection(app)
+
+            Text("Still testing", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = lab::toggleTicker, enabled = connected) { Text("Start/Stop Repeating Messages") }
+            Button(onClick = { lab.send("home_role") }, enabled = connected) { Text("Home: Ask to Be Home App") }
+            Button(onClick = { lab.send("home_settings") }, enabled = connected) { Text("Home: Open Home Settings") }
+            Button(onClick = { lab.send("status") }, enabled = connected) { Text("Home: Show Status") }
+            Button(onClick = { lab.send("other_home") }, enabled = connected) { Text("Home: Go Back to Rokid's") }
+            Button(onClick = { lab.send("key_watcher") }, enabled = connected) {
+                Text("Buttons: Open Accessibility Settings")
+            }
 
             ApiKeySection()
 
-            Text("Home Assistant (mock)", style = MaterialTheme.typography.titleMedium)
-            Text("${haStatus.roomName} — ${haStatus.temperatureF}°F — Lights: ${if (haStatus.lightsOn) "On" else "Off"}")
-            Button(onClick = viewModel::showHomeStatus) {
-                Text("Show Home Status on HUD")
-            }
-            Button(onClick = viewModel::toggleHomeLights) {
-                Text("Toggle Lights")
+            Text("Log", style = MaterialTheme.typography.titleMedium)
+            SelectionContainer {
+                Text(log.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
 }
 
-private fun GlassesConnectionState.label(): String = when (this) {
-    GlassesConnectionState.DISCONNECTED -> "Disconnected"
-    GlassesConnectionState.CONNECTING -> "Connecting…"
-    GlassesConnectionState.CONNECTED -> "Connected"
-    GlassesConnectionState.UNAUTHORIZED -> "Unauthorized"
-    GlassesConnectionState.UNAVAILABLE -> "Unavailable"
+/** Ask Claude from the phone; the finished answer is also shown on the glasses. */
+@Composable
+private fun AskSection(app: RokidAssistantApp) {
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var answer by rememberSaveable { mutableStateOf("") }
+    var asking by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        label = { Text("Ask Claude") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(
+        onClick = {
+            scope.launch {
+                asking = true
+                try {
+                    app.assistantEngine.ask(query).collect { answer = it }
+                    if (app.glassesLab.state.value == LinkState.CONNECTED) app.glassesLab.send("say:$answer")
+                } finally {
+                    asking = false
+                }
+            }
+        },
+        enabled = !asking && query.isNotBlank(),
+    ) { Text(if (asking) "Asking…" else "Ask") }
+    if (answer.isNotEmpty()) Text(answer)
 }
