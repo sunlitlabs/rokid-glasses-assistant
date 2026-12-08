@@ -39,12 +39,26 @@ work -- this spike reuses the same `authToken`.
       next step is adding a minimal `android.bluetooth` BLE/GATT (or socket) round-trip
       to `SpikeActivity` and re-testing. Record whatever quick manual test was actually
       done here, or "not attempted, gated on Q1/Q2."
-- [ ] **4. Does it receive raw touchpad/button input?** `SpikeActivity` overrides
+- [x] **4. Does it receive raw touchpad/button input?** `SpikeActivity` overrides
       `dispatchKeyEvent`/`dispatchTouchEvent`/`dispatchGenericMotionEvent` and prints
       every one it sees. Try: tap the touchpad, swipe forward/back, double-tap, long
       -press, and the capture button -- for each, note what appeared on screen (exact
       `keyCode`/`action` values, or "nothing" if silent). This is the answer to the
       standing "no button API" gap noted throughout `docs/ROKID_RESEARCH.md`.
+
+## Results (2026-12-07, on the real glasses)
+
+| Gesture | Spike app | What the system does |
+|---|---|---|
+| Swipe forward / back | receives it | nothing observed |
+| Single tap | receives it | nothing observed |
+| Double tap | not usable | leaves the app |
+| Press and hold | not usable | starts the assistant |
+| Capture button | not usable | built-in camera |
+
+Verdict: **go** for a glasses app driven by swipe and tap. The key codes were not noted.
+Q2: no sign the app takes over HOME; not separately tested. Q3 (talking to the phone) is
+still untested and is the next thing to prove.
 
 ## After running
 
