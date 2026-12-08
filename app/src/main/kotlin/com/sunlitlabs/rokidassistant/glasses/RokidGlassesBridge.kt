@@ -27,8 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -39,10 +38,15 @@ import kotlin.coroutines.resume
  * `com.rokid.cxr:client-l:1.1.1` AAR (see docs/ROKID_RESEARCH.md addendum) rather than
  * from a hardware session, since the glasses had not arrived yet when this was written.
  * The class/method signatures are real and this compiles against the real SDK, but
- * behavior, the CUSTOMVIEW JSON schema, and `glassesPackageName` are best-effort
+ * behavior, the custom view JSON (HudViewJson.kt), and `glassesPackageName` are best-effort
  * guesses. Treat every `TODO(hardware)` as a required step in docs/HARDWARE_ARRIVAL_CHECKLIST.md.
  */
 class RokidGlassesBridge(private val context: Context) : GlassesBridge {
+
+    private companion object {
+        /** Just past the SDK's own 30-second connect timeout. */
+        const val CONNECT_LIMIT_MS = 35_000L
+    }
 
     private val sessionManager: CxrSessionManager by lazy { CxrSessionManager.getInstance(context) }
     private var session: CxrSession? = null
@@ -98,18 +102,29 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
 
         _connectionState.value = GlassesConnectionState.CONNECTING
 
-        return suspendCancellableCoroutine { cont ->
-            pendingConnect = { success, message ->
-                if (success) {
-                    _connectionState.value = GlassesConnectionState.CONNECTED
-                    cont.resume(Result.success(Unit))
-                } else {
-                    _connectionState.value = GlassesConnectionState.DISCONNECTED
-                    cont.resume(Result.failure(IllegalStateException(message)))
+        val result = withTimeoutOrNull(CONNECT_LIMIT_MS) {
+            suspendCancellableCoroutine<Result<Unit>> { cont ->
+                pendingConnect = { success, message ->
+                    if (cont.isActive) {
+                        if (success) {
+                            _connectionState.value = GlassesConnectionState.CONNECTED
+                            cont.resume(Result.success(Unit))
+                        } else {
+                            _connectionState.value = GlassesConnectionState.DISCONNECTED
+                            cont.resume(Result.failure(IllegalStateException(message)))
+                        }
+                    }
                 }
+                activeSession.connect(token)
             }
-            activeSession.connect(token)
         }
+        if (result != null) return result
+
+        // The SDK only logs a rejected view, so don't rely on it to end the wait.
+        pendingConnect = null
+        closeOpenSession()
+        _connectionState.value = GlassesConnectionState.DISCONNECTED
+        return Result.failure(IllegalStateException("No answer from the glasses after 35 seconds"))
     }
 
     private var pendingConnect: ((Boolean, String) -> Unit)? = null
@@ -223,7 +238,7 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
     override suspend fun updateHud(card: HudCard): Result<Unit> {
         val activeSession = session
             ?: return Result.failure(IllegalStateException("Not connected"))
-        val json = Json.encodeToString(card.toWirePayload())
+        val json = card.toUpdateJson()
         val result = activeSession.customViewUpdate(json)
         return if (result.isSuccess) Result.success(Unit) else Result.failure(IllegalStateException(result.message))
     }
@@ -302,23 +317,10 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
         AiInterceptMode.ALLOW_WITH_PAUSE,
         5_000L,
         SessionTimeouts(),
-        Json.encodeToString(HudCard().toWirePayload()),
+        HudCard(title = "Rokid Assistant", lines = listOf("Connected")).toViewJson(),
         "",
         "",
         "",
     )
 }
 
-/**
- * Our best guess at the CUSTOMVIEW JSON schema -- no schema was published anywhere we
- * could find (docs/ROKID_RESEARCH.md, section 7). Revisit once we can capture real
- * Hi Rokid traffic or locate official (likely Chinese-only) docs.
- */
-@kotlinx.serialization.Serializable
-internal data class HudWirePayload(
-    val title: String? = null,
-    val lines: List<String> = emptyList(),
-    val footer: String? = null,
-)
-
-internal fun HudCard.toWirePayload() = HudWirePayload(title, lines, footer)
