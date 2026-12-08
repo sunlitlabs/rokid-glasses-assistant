@@ -304,3 +304,13 @@ Source (Apache-2.0, confirmed to exist): [jsar-project/AIUI](https://github.com/
 
 See [HARDWARE_ARRIVAL_CHECKLIST.md](HARDWARE_ARRIVAL_CHECKLIST.md) for how to resolve
 these once the glasses arrive.
+
+## Debugging without a cable (researched 2026-12-07, not yet tried here)
+
+- The cable in the box only charges. USB adb needs Rokid's 5-pin developer cable
+  ([write-up](https://note.com/kotauchisunsun/n/nc1dc3286798b?hl=en)).
+- Android's wireless debugging has been used on these glasses (Android 12) with no cable:
+  [KangChansoo/rokid-glasses-dev, docs/ADB.md](https://github.com/KangChansoo/rokid-glasses-dev/blob/main/docs/ADB.md).
+  Glasses on Wi-Fi; Settings > About, tap Build number seven times; Developer options >
+  Wireless debugging > Pair device with pairing code; then on a PC on the same network,
+  `adb pair <ip:port>` and `adb connect <ip:port>` (the two ports differ).
