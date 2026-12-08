@@ -10,8 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.ViewGroup
-import android.widget.ScrollView
+import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
@@ -22,24 +21,23 @@ import android.widget.TextView
 class SpikeActivity : Activity() {
 
     private lateinit var log: TextView
-    private lateinit var scroll: ScrollView
     private val lines = ArrayDeque<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Only the top two thirds: the bottom of the lens is hard to read.
         log = TextView(this).apply {
             setTextColor(Color.GREEN)
-            setBackgroundColor(Color.BLACK)
-            textSize = 14f
-            setPadding(24, 24, 24, 24)
+            textSize = 16f
+            setPadding(24, 24, 24, 0)
         }
-        scroll = ScrollView(this).apply {
+        val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(log, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(log, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, resources.displayMetrics.heightPixels * 2 / 3))
         }
-        setContentView(scroll)
-        append("ASSISTANT SHELL, Android ${Build.VERSION.SDK_INT}")
+        setContentView(root)
+        append("ASSISTANT, Android ${Build.VERSION.SDK_INT}")
 
         PhoneLink.onLine = ::append
         PhoneLink.onCommand = ::run
@@ -63,6 +61,7 @@ class SpikeActivity : Activity() {
     }
 
     private fun run(command: String) {
+        if (command.startsWith("say:")) return show(command.removePrefix("say:"))
         append("phone: $command")
         when (command) {
             "status" -> PhoneLink.report(homeStatus())
@@ -128,11 +127,16 @@ class SpikeActivity : Activity() {
         return super.dispatchTouchEvent(event)
     }
 
+    /** An answer from Claude: replaces the log so it reads from the top. */
+    private fun show(text: String) {
+        lines.clear()
+        append(text)
+    }
+
     private fun append(line: String) {
-        lines.addLast(line)
-        while (lines.size > 40) lines.removeFirst()
+        lines.addFirst(line)
+        while (lines.size > 12) lines.removeLast()
         log.text = lines.joinToString("\n")
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     private companion object {
