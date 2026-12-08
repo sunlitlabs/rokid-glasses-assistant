@@ -51,12 +51,12 @@ jobs:
 
       # Throwaway glasses-side probe for docs/SHELL_SPIKE_CHECKLIST.md -- also bundled
       # into app-debug.apk's assets, uploaded separately too for direct sideloading.
-      - name: Upload spike-shell debug APK
+      - name: Upload glasses-app debug APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: debug-apk-spike-shell
-          path: spike-shell/build/outputs/apk/debug/spike-shell-debug.apk
+          name: debug-apk-glasses-app
+          path: glasses-app/build/outputs/apk/debug/glasses-app-debug.apk
           retention-days: 14
 
       - name: Upload test report

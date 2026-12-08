@@ -29,15 +29,15 @@ val ciVersionName = System.getenv("APP_VERSION_NAME") ?: "0.1.0-dev"
 // Which AssistantEngine backend to build with -- see assistant/AssistantConfig.kt.
 // Only "claude" has a real implementation today; anything else falls back to
 // FakeAssistantEngine. Exists so adding a second provider is a build-time switch, not a
-// code change to RokidAssistantApp.kt.
+// code change to GlintApp.kt.
 val assistantProvider = System.getenv("ASSISTANT_PROVIDER") ?: "claude"
 
 android {
-    namespace = "com.sunlitlabs.rokidassistant"
+    namespace = "com.sunlitlabs.glint"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.sunlitlabs.rokidassistant"
+        applicationId = "com.sunlitlabs.glint"
         // CXR-L (Rokid's phone-side SDK) declares minSdk 28; see docs/ROKID_RESEARCH.md.
         minSdk = 28
         targetSdk = 35
@@ -102,18 +102,18 @@ android {
     }
 }
 
-// Bundles the throwaway spike-shell debug APK into this app's assets so the Companion
+// Bundles the throwaway glasses-app debug APK into this app's assets so the Companion
 // can trigger CXR-L CUSTOM_APP sideload itself (see RokidGlassesBridge.sideloadAndLaunch
 // and docs/SHELL_SPIKE_CHECKLIST.md) without any manual adb step. Gitignored (*.apk);
 // regenerated on every build.
-val copySpikeShellApk = tasks.register<Copy>("copySpikeShellApk") {
-    dependsOn(":spike-shell:assembleDebug")
-    from(project(":spike-shell").layout.buildDirectory.dir("outputs/apk/debug"))
-    include("spike-shell-debug.apk")
+val copyGlassesApk = tasks.register<Copy>("copyGlassesApk") {
+    dependsOn(":glasses-app:assembleDebug")
+    from(project(":glasses-app").layout.buildDirectory.dir("outputs/apk/debug"))
+    include("glasses-app-debug.apk")
     into("src/main/assets")
 }
 tasks.named("preBuild") {
-    dependsOn(copySpikeShellApk)
+    dependsOn(copyGlassesApk)
 }
 
 dependencies {

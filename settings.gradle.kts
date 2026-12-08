@@ -17,9 +17,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "rokid-glasses-assistant"
+rootProject.name = "glint"
 include(":app")
 // Throwaway minimal app sideloaded onto the glasses themselves to answer
 // docs/SHELL_SPIKE_CHECKLIST.md -- not distributed, not part of release.yml. See
 // docs/AI_HANDOFF.md for why this exists before a real :glasses-shell module does.
-include(":spike-shell")
+include(":glasses-app")

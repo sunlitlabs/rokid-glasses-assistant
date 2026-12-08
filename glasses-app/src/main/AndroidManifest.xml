@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- To light the display when launched or when a message arrives. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Glint"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+
+        <!--
+        Answers docs/SHELL_SPIKE_CHECKLIST.md question 2: does adding HOME/LAUNCHER
+        categories let this register as YodaOS-Sprite's home? Also exported + MAIN/LAUNCHER
+        so it's directly launchable regardless of the HOME outcome.
+        -->
+        <activity
+            android:name=".GlassesActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".KeyWatchService"
+            android:exported="true"
+            android:label="Glint keys"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/key_watch" />
+        </service>
+    </application>
+</manifest>

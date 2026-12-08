@@ -33,7 +33,7 @@ need to (this requires your Google account, so I can't do it for you):
 
 1. Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com)
    (any name; doesn't need to be public).
-2. Add an Android app to it with application ID `com.sunlitlabs.rokidassistant`. Note
+2. Add an Android app to it with application ID `com.sunlitlabs.glint`. Note
    the **App ID** it gives you (looks like `1:1234567890:android:abcdef...`).
 3. Enable **App Distribution** for that app in the Firebase console.
 4. Create a Google Cloud service account with the **Firebase App Distribution Admin**

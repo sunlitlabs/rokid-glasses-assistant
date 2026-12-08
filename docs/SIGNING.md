@@ -2,7 +2,7 @@
 
 ## Facts
 
-- **Package/application ID**: `com.sunlitlabs.rokidassistant` (debug builds append
+- **Package/application ID**: `com.sunlitlabs.glint` (debug builds append
   `.debug` and can install side-by-side with release).
 - **Key**: a single self-signed RSA-4096 key, alias `rokid-release`, valid until 2056,
   generated once on 2026-08-21 and never regenerated. Every release build, forever, must
