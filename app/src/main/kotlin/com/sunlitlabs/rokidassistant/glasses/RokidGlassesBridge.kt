@@ -265,7 +265,7 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
         AiInterceptMode.ALLOW_WITH_PAUSE,
         5_000L,
         SessionTimeouts(),
-        HudCard(title = "Rokid Assistant", lines = listOf("Connected")).toViewJson(),
+        HudCard(title = "Glint", lines = listOf("Connected")).toViewJson(),
         "",
         "",
         "",
