@@ -12,13 +12,9 @@ import kotlinx.coroutines.flow.flowOn
 /**
  * Real assistant backend: the Anthropic API, called directly from the phone.
  *
- * The API key is baked into the app at build time from a GitHub Actions secret (never
- * committed -- see `docs/AI_HANDOFF.md`), not fetched from a server the phone talks to.
- * That's a deliberate choice for a single-user, non-distributed app: the usual reason
- * to keep a key off-device is to protect it from every stranger who installs your app,
- * which doesn't apply when you're the only installer. The actual risk this key faces is
- * phone loss/theft, which is why the key this app uses should carry a spend cap set in
- * the Anthropic Console -- that's the real mitigation, not a proxy server.
+ * The API key is the user's own, entered in the app (see [ApiKeyStore]); there is no
+ * server in between. Give the key a spend cap in the Anthropic Console in case the
+ * phone is lost.
  *
  * Model defaults to Haiku 4.5 ([DEFAULT_MODEL]): HUD replies are a sentence or two, and
  * this project has been deliberately cost-conscious throughout. Pass a Sonnet/Opus model
