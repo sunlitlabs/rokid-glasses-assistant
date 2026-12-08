@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- To light the display when launched or when a message arrives. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:allowBackup="false"
-        android:label="Assistant 2"
+        android:label="Rokid Assistant"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
         <!--
@@ -30,7 +33,7 @@
         <service
             android:name=".KeyWatchService"
             android:exported="true"
-            android:label="Assistant 2 keys"
+            android:label="Rokid Assistant keys"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

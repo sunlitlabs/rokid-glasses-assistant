@@ -2,6 +2,9 @@ package com.sunlitlabs.rokidassistant.glasses
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import com.sunlitlabs.rokidassistant.BuildConfig
 import android.net.wifi.WifiManager
 import com.rokid.cxr.Caps
 import com.rokid.cxr.link.CXRLink
@@ -54,6 +57,7 @@ class GlassesLab(
     private var started = false
     private var timeout: Job? = null
     private var ticker: Job? = null
+    private val prefs = context.getSharedPreferences("glasses", Context.MODE_PRIVATE)
 
     private val _log = MutableStateFlow(emptyList<String>())
 
@@ -78,6 +82,7 @@ class GlassesLab(
         if (_state.value != LinkState.DISCONNECTED) return
         _problem.value = null
         _state.value = LinkState.CONNECTING
+        ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
         scope.launch {
             try {
                 if (token() == null) {
@@ -120,6 +125,15 @@ class GlassesLab(
             override fun onCXRLConnected(isConnected: Boolean) = onMain(newLink) {
                 serviceUp = isConnected
                 note("Hi Rokid service: ${upOrDown(isConnected)}")
+                // Sleeping glasses may not report in. Poking the app to launch may wake
+                // them; the normal sequence still runs when they report.
+                if (isConnected) scope.launch {
+                    delay(5_000)
+                    if (link === newLink && !started) {
+                        note("No word from the glasses; trying to wake them…")
+                        newLink.appStart(SHELL_ACTIVITY, block, ignoreResults)
+                    }
+                }
                 proceed()
             }
 
@@ -154,23 +168,32 @@ class GlassesLab(
     }
 
     private fun appCallback(owner: CXRLink, apkPath: String, block: Boolean) = object : IGlassAppCbk {
+        private var wasInstalled = false
+
         override fun onQueryAppResult(installed: Boolean) = onMain(owner) {
-            if (installed) {
+            wasInstalled = installed
+            // Reinstall once per phone app version, so the glasses app keeps up with it.
+            if (installed && prefs.getInt(INSTALLED_BUILD, 0) == BuildConfig.VERSION_CODE) {
                 launchApp()
             } else {
-                note("Installing the glasses app…")
+                note(if (installed) "Updating the glasses app…" else "Installing the glasses app…")
                 limit(120, "No answer while installing the glasses app.")
                 owner.appUploadAndInstall(apkPath, this)
             }
         }
 
         override fun onInstallAppResult(success: Boolean) = onMain(owner) {
+            val wifi = context.getSystemService(WifiManager::class.java).isWifiEnabled
+            val failure = "The glasses app failed to install. Phone Wi-Fi is ${if (wifi) "on" else "OFF"}."
             if (success) {
+                prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                 note("Installed.")
                 launchApp()
+            } else if (wasInstalled) {
+                note("$failure Opening the copy already there.")
+                launchApp()
             } else {
-                val wifi = context.getSystemService(WifiManager::class.java).isWifiEnabled
-                fail("The glasses app failed to install. Phone Wi-Fi is ${if (wifi) "on" else "OFF"}.")
+                fail(failure)
             }
         }
 
@@ -198,6 +221,15 @@ class GlassesLab(
 
     private fun upOrDown(up: Boolean) = if (up) "connected" else "not connected"
 
+    private val ignoreResults = object : IGlassAppCbk {
+        override fun onInstallAppResult(success: Boolean) = Unit
+        override fun onUnInstallAppResult(success: Boolean) = Unit
+        override fun onOpenAppResult(success: Boolean) = Unit
+        override fun onStopAppResult(success: Boolean) = Unit
+        override fun onGlassAppResume(resumed: Boolean) = Unit
+        override fun onQueryAppResult(installed: Boolean) = Unit
+    }
+
     private fun connected() {
         timeout?.cancel()
         if (_state.value != LinkState.CONNECTED) {
@@ -217,6 +249,7 @@ class GlassesLab(
     private fun fail(message: String) {
         _problem.value = message
         note(message)
+        context.stopService(Intent(context, LinkService::class.java))
         // Last: this can be running inside the timeout job that release() cancels.
         release()
         _state.value = LinkState.DISCONNECTED
@@ -238,6 +271,7 @@ class GlassesLab(
         ticker = null
         release()
         _state.value = LinkState.DISCONNECTED
+        context.stopService(Intent(context, LinkService::class.java))
         note("disconnected")
     }
 
@@ -266,7 +300,8 @@ class GlassesLab(
 
     private companion object {
         const val APK_ASSET = "spike-shell-debug.apk"
-        const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell2"
+        const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.glasses"
+        const val INSTALLED_BUILD = "installed_build"
         const val SHELL_ACTIVITY = "com.sunlitlabs.rokidassistant.shellspike.SpikeActivity"
 
         // Must match PhoneLink in the glasses app.
