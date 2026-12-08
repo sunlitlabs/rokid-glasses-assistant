@@ -69,3 +69,18 @@ still untested and is the next thing to prove.
 - [ ] If Q1 is a hard "no," the fallback research directions are CXR-M (unconfirmed
       self-serve status) and ADB-based direct sideload via the Developer Mode toggle in
       Hi Rokid you already found -- not solved here, just noted as the next thing to try.
+
+## Second round: messaging, assistant, home app, buttons
+
+Run from the app's **Glasses tests** section (`GlassesLab.kt`), which replaces the old
+Sideload button. The glasses app installs under `com.sunlitlabs.rokidassistant.shell`.
+CXR-L launches an installed app without updating it, so change that id whenever the
+glasses app changes, until updating it is solved.
+
+- [ ] Phone to glasses, and glasses to phone, messages arrive.
+- [ ] Repeating messages continue with the phone locked.
+- [ ] Press and hold reports `ASSISTANT WOKE`; with "Blocking Rokid Assistant", does the
+      built-in assistant stay quiet?
+- [ ] Can the app become the default home app (role request or home settings)?
+- [ ] Can the key watcher accessibility service be enabled, and does it see the capture
+      button?

@@ -14,7 +14,7 @@ that module necessarily knows about Rokid/YodaOS too; this rule scopes to `:app`
   stays installed regardless, per the hard constraint against ever replacing YodaOS), not
   the primary path — the primary path is a real on-glasses Shell app. It's also the
   bootstrap mechanism for getting that Shell installed in the first place: see
-  `sideloadAndLaunch()` and `docs/ROKID_RESEARCH.md` Part C. See the class kdoc for
+  `GlassesLab.kt` and `docs/ROKID_RESEARCH.md` Part C. See the class kdoc for
   what's verified vs. guessed.
 - **`GlassesBridgeProvider`** — the one place that picks which implementation the rest of
   the app gets.

@@ -1,10 +1,13 @@
 package com.sunlitlabs.rokidassistant.shellspike
 
 import android.app.Activity
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -12,10 +15,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Throwaway probe answering docs/SHELL_SPIKE_CHECKLIST.md questions 2 (HOME registration
- * -- see the manifest's intent-filters) and 4 (does a real on-glasses app receive raw
- * input events). No adb/logcat access is assumed on the two-machine dev setup this
- * project uses, so every event is drawn directly on screen, not just logged.
+ * Probe for docs/SHELL_SPIKE_CHECKLIST.md: input, talking to the phone, and whether this
+ * can be the home app. There is no adb access, so everything is drawn on screen and sent
+ * to the phone. The phone drives the home-app tests with the commands below.
  */
 class SpikeActivity : Activity() {
 
@@ -37,39 +39,103 @@ class SpikeActivity : Activity() {
             addView(log, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         setContentView(scroll)
+        append("ASSISTANT SHELL, Android ${Build.VERSION.SDK_INT}")
 
-        append("SPIKE SHELL")
-        append("Build.MODEL=${Build.MODEL}")
-        append("Build.VERSION.SDK_INT=${Build.VERSION.SDK_INT}")
-        append("onCreate")
+        PhoneLink.onLine = ::append
+        PhoneLink.onCommand = ::run
+        PhoneLink.start(this)
     }
 
-    override fun onStart() { super.onStart(); append("onStart") }
-    override fun onResume() { super.onResume(); append("onResume") }
-    override fun onPause() { super.onPause(); append("onPause") }
-    override fun onStop() { super.onStop(); append("onStop") }
-    override fun onDestroy() { super.onDestroy(); append("onDestroy") }
+    override fun onResume() {
+        super.onResume()
+        PhoneLink.report("shell in front; ${homeStatus()}")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        PhoneLink.report("shell no longer in front")
+    }
+
+    override fun onDestroy() {
+        PhoneLink.onLine = {}
+        PhoneLink.onCommand = {}
+        super.onDestroy()
+    }
+
+    private fun run(command: String) {
+        append("phone: $command")
+        when (command) {
+            "status" -> PhoneLink.report(homeStatus())
+            "home_settings" -> open(Intent(Settings.ACTION_HOME_SETTINGS))
+            "home_role" -> requestHomeRole()
+            "key_watcher" -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            "other_home" -> openOtherHome()
+            else -> PhoneLink.report("got \"$command\"")
+        }
+    }
+
+    private fun homeIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+
+    private fun homeStatus(): String {
+        val current = packageManager.resolveActivity(homeIntent(), PackageManager.MATCH_DEFAULT_ONLY)
+        val all = packageManager.queryIntentActivities(homeIntent(), 0).map { it.activityInfo.packageName }
+        return "default home=${current?.activityInfo?.packageName}; home apps=$all"
+    }
+
+    private fun requestHomeRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return PhoneLink.report("no role manager")
+        val roles = getSystemService(RoleManager::class.java)
+        when {
+            !roles.isRoleAvailable(RoleManager.ROLE_HOME) -> PhoneLink.report("home role not available")
+            roles.isRoleHeld(RoleManager.ROLE_HOME) -> PhoneLink.report("already the home app")
+            else -> runCatching {
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), HOME_ROLE)
+            }.onFailure { PhoneLink.report("home role request failed: $it") }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == HOME_ROLE) {
+            PhoneLink.report("home role ${if (resultCode == RESULT_OK) "granted" else "refused"}")
+        }
+    }
+
+    /** The way back to Rokid's launcher if this has become the home app. */
+    private fun openOtherHome() {
+        val other = packageManager.queryIntentActivities(homeIntent(), 0)
+            .map { it.activityInfo }
+            .firstOrNull { !it.packageName.startsWith("com.sunlitlabs.") && it.name != "com.android.settings.FallbackHome" }
+            ?: return PhoneLink.report("no other home app found")
+        open(homeIntent().setClassName(other.packageName, other.name))
+    }
+
+    private fun open(intent: Intent) {
+        runCatching { startActivity(intent) }
+            .onSuccess { PhoneLink.report("opened ${intent.action}") }
+            .onFailure { PhoneLink.report("could not open ${intent.action}: ${it.javaClass.simpleName}") }
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        append("KEY code=${event.keyCode} action=${event.action}")
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            PhoneLink.report("APP key=${KeyEvent.keyCodeToString(event.keyCode)}")
+        }
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        append("TOUCH action=${event.action} x=${event.x.toInt()} y=${event.y.toInt()}")
+        if (event.action == MotionEvent.ACTION_UP) PhoneLink.report("APP touch")
         return super.dispatchTouchEvent(event)
     }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        append("GENERIC_MOTION action=${event.action} x=${event.x.toInt()} y=${event.y.toInt()}")
-        return super.dispatchGenericMotionEvent(event)
-    }
-
     private fun append(line: String) {
-        Log.d("SpikeShell", line)
         lines.addLast(line)
         while (lines.size > 40) lines.removeFirst()
         log.text = lines.joinToString("\n")
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private companion object {
+        const val HOME_ROLE = 1
     }
 }
