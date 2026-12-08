@@ -228,3 +228,8 @@ in `docs/HARDWARE_ARRIVAL_CHECKLIST.md`. Highlights:
   navigation, camera→vision queries — all listed in the original project brief as
   future ideas, none started. Design so they layer on top of the existing interfaces
   (`GlassesBridge`, `AssistantEngine`) rather than requiring a rewrite.
+
+## Claude bridge
+
+Questions can go to `bridge/` (Claude Code with claude.ai connectors, read-only tools)
+instead of the API. See `bridge/README.md`. Where it is hosted is not decided yet.
