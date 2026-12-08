@@ -42,7 +42,17 @@ planning doc from that session; the durable artifacts are:
 hard constraint against ever replacing YodaOS or flashing firmware) and the bootstrap
 mechanism the sideload spike itself uses.
 
-## Current status (2026-08-21)
+## Update (2026-12-07)
+
+- The repo is public and the app updates itself from GitHub Releases (`update/`).
+- The Anthropic API key is entered in the app, never built in. Release builds are not
+  shrunk.
+- `GlassesBridgeProvider` uses the real Rokid bridge. Authorize and spike sideload work
+  on hardware; see `SHELL_SPIKE_CHECKLIST.md`.
+
+The section below is the earlier snapshot.
+
+## Status at scaffolding (2026-08-21)
 
 Foundation phase, freshly scaffolded, builds green, nothing hardware-tested yet:
 
@@ -116,7 +126,7 @@ avoid "enterprise architecture astronautics." Revisit both if the project outgro
   phone, not a resident on-glasses app. `SessionType.CUSTOM_VIEW` is the right fit;
   `SessionType.CUSTOM_APP` (sideloading a real APK onto the glasses) is a real option the
   SDK supports if a future feature needs it, but nothing here uses it yet.
-- **GitHub Releases + Obtainium over Firebase-only.** See `docs/DISTRIBUTION.md`. Both
+- **GitHub Releases over Firebase-only.** See `docs/DISTRIBUTION.md`. Both
   paths are wired; Firebase just needs account-level setup only the repo owner can do.
 - **RokidGlassesBridge built from a decompiled AAR, not from secondhand docs.** The
   official portal (`open.rokid.com`) is a JS SPA that resisted automated research, and
@@ -125,13 +135,10 @@ avoid "enterprise architecture astronautics." Revisit both if the project outgro
   class/method signatures, which is what `RokidGlassesBridge` actually compiles against.
   This resolved several of the community docs' open questions but not all — see
   `docs/ROKID_RESEARCH.md` Part B for exactly what's confirmed vs. still guessed.
-- **LLM backend called directly from the phone, no proxy server.** The usual reason to
-  put an API key behind a server is to keep it away from every stranger who installs
-  your app. That threat model doesn't apply here — this is a private, single-user app,
-  not distributed to anyone else. The key's real exposure is phone loss/theft, which a
-  spend cap on the key (set in the Anthropic Console) mitigates well enough that running
-  and maintaining an always-on backend server wasn't worth it. Revisit this if the app
-  ever gets distributed beyond one person. Also considered and rejected: authenticating
+- **LLM backend called directly from the phone, no proxy server.** Each user supplies
+  their own API key, entered in the app and stored only on the phone, so there is no
+  shared secret for a server to protect. Give the key a spend cap in the Anthropic
+  Console in case the phone is lost. Also considered and rejected: authenticating
   via a Claude Pro/Max subscription login (OAuth, via Claude Code/Agent SDK) instead of
   a metered API key — technically possible and would draw from subscription quota
   instead of pay-per-token billing, but it still requires an always-on backend server

@@ -25,11 +25,6 @@ val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
 val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
 val ciVersionName = System.getenv("APP_VERSION_NAME") ?: "0.1.0-dev"
 
-// Anthropic API key, baked in at build time from a GitHub Actions secret -- never
-// committed. Blank in local/CI debug builds without the secret, which
-// assistantConfigFromBuildConfig() treats as "fall back to the fake engine" rather than
-// crashing. See docs/AI_HANDOFF.md and assistant/AssistantConfig.kt.
-val anthropicApiKey = System.getenv("ANTHROPIC_API_KEY") ?: ""
 
 // Which AssistantEngine backend to build with -- see assistant/AssistantConfig.kt.
 // Only "claude" has a real implementation today; anything else falls back to
@@ -50,7 +45,6 @@ android {
         versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"$anthropicApiKey\"")
         buildConfigField("String", "ASSISTANT_PROVIDER", "\"$assistantProvider\"")
     }
 
@@ -72,12 +66,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            // Not shrunk: the Rokid and Anthropic SDKs rely on reflection, and a
+            // single-user app gains little from a smaller download.
+            isMinifyEnabled = false
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

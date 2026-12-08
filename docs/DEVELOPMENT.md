@@ -20,10 +20,7 @@
 3. (Optional, only for signed release builds) See [SIGNING.md](SIGNING.md) to set up
    `keystore.properties`. Debug builds work without it.
 4. (Optional, only to test the real assistant locally instead of `FakeAssistantEngine`)
-   Set `ANTHROPIC_API_KEY` in your shell before building: `export ANTHROPIC_API_KEY=sk-ant-...`
-   (or the PowerShell equivalent). Never commit this anywhere; it's read from the
-   environment at build time only. See `AI_HANDOFF.md` → "LLM backend called directly
-   from the phone" for why there's no proxy server.
+   Paste your key into the app's "Claude API key" field; it is never built into the APK.
 
 ## Build / test / run
 
