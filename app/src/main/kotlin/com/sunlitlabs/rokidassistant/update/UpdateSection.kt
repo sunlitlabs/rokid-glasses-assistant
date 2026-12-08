@@ -1,67 +1,75 @@
 package com.sunlitlabs.rokidassistant.update
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunlitlabs.rokidassistant.BuildConfig
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
+import com.sunlitlabs.rokidassistant.ui.screens.Section
 
-/** Shows the version, checks for a newer release on opening, and offers to install it. */
+/** Shown above every tab, only when there is something to install. */
 @Composable
-fun UpdateSection() {
-    val context = LocalContext.current.applicationContext
-    val updater = remember { AppUpdater(context) }
-    val scope = rememberCoroutineScope()
-    var release by remember { mutableStateOf<Release?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+fun UpdateBanner(updates: UpdateController) {
+    val state by updates.state.collectAsStateWithLifecycle()
+    val release = state.available ?: return
+    val percent = state.downloading
 
-    LaunchedEffect(Unit) {
-        try {
-            release = updater.check()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            message = "Couldn't check for updates: ${e.message}"
-        }
+    Button(onClick = updates::install, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(if (percent == null) "Install update ${release.version}" else "Downloading… $percent%")
     }
+}
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Version ${BuildConfig.VERSION_NAME}")
-        message?.let { Text(it) }
-        release?.let { found ->
-            Button(
-                enabled = !busy,
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        message = "Downloading ${found.version}…"
-                        message = try {
-                            if (updater.install(updater.download(found))) {
-                                null
-                            } else {
-                                "Allow installs from this app, then tap Update again."
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            "Update failed: ${e.message}"
-                        }
-                        busy = false
-                    }
-                },
-            ) { Text("Update to ${found.version}") }
+/** Everything about app updates, on the Setup tab. */
+@Composable
+fun UpdateCard(updates: UpdateController) {
+    val state by updates.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    Section("App updates") {
+        Text("Installed: ${BuildConfig.VERSION_NAME}")
+        Text(
+            "Last checked: " + if (state.lastChecked == 0L) {
+                "never"
+            } else {
+                DateUtils.formatDateTime(
+                    context,
+                    state.lastChecked,
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+                )
+            },
+        )
+        state.available?.let { Text("Available: ${it.version}") }
+        state.downloading?.let {
+            LinearProgressIndicator(progress = { it / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        state.message?.let { Text(it) }
+
+        OutlinedButton(onClick = updates::check, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (state.checking) "Checking…" else "Check Now")
+        }
+        state.available?.let {
+            Button(onClick = updates::install, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(state.downloading?.let { percent -> "Downloading… $percent%" } ?: "Install ${it.version}")
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Switch(checked = state.automatic, onCheckedChange = updates::setAutomatic)
+            Text("Check automatically while the app is open")
         }
     }
 }

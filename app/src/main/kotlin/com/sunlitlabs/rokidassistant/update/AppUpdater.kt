@@ -29,12 +29,31 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    suspend fun download(release: Release): File = withContext(Dispatchers.IO) {
+    suspend fun download(release: Release, onPercent: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         File(dir, "update.apk").also { file ->
-            open(release.apkUrl).inputStream.use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
+            val connection = open(release.apkUrl)
+            val total = connection.contentLengthLong
+            connection.inputStream.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    var shown = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val percent = if (total > 0) (done * 100 / total).toInt() else 0
+                        if (percent != shown) {
+                            shown = percent
+                            onPercent(percent)
+                        }
+                    }
+                }
+                // A dropped connection must not hand Android half an APK.
+                check(total <= 0 || file.length() == total) { "The download was cut short" }
             }
         }
     }
