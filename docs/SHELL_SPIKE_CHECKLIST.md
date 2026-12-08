@@ -104,3 +104,11 @@ same. That this was the cause is a hypothesis until confirmed on hardware.
 - [ ] The glasses app updates in place on the next release. It is now
       `com.sunlitlabs.rokidassistant.glasses`, signed with the release key; no more
       renaming it per change.
+
+## Results (2026-12-07, later)
+
+- [x] The glasses app can be the home app, and the glasses boot straight into it.
+- [x] Messages keep flowing with the phone locked (about 10 minutes observed).
+- [x] The accessibility service can be turned on. Not yet checked: does it see the
+      capture button?
+- [ ] Connect still does not wake sleeping glasses.
