@@ -86,3 +86,11 @@ glasses app changes, until updating it is solved.
 - [ ] Can the app become the default home app (role request or home settings)?
 - [ ] Can the key watcher accessibility service be enabled, and does it see the capture
       button?
+
+## Installing: wait for the glasses link (2026-12-07)
+
+`CxrSession` with `CUSTOM_APP` failed with `GLASSES_APP_INSTALL_FAILED` repeatedly, with
+phone Wi-Fi on and both devices rebooted. It starts as soon as the Hi Rokid service binds.
+Community installers (github.com/Anezium/RokidBrew, `CxrLHiRokidSession.kt`) use `CXRLink`
+and wait for both `onCXRLConnected` and `onGlassBtConnected`; `GlassesLab.kt` now does the
+same. That this was the cause is a hypothesis until confirmed on hardware.
