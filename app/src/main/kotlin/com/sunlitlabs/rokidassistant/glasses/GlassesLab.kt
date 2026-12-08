@@ -101,24 +101,50 @@ class GlassesLab(
                     delay(2_000)
                 }
                 val mode = if (blockRokidAssistant) AiInterceptMode.BLOCK_AI else AiInterceptMode.ALLOW_WITH_PAUSE
-                note("Starting glasses app ($mode)…")
-                session = manager.create(
-                    SessionConfig(
-                        SessionType.CUSTOM_APP, SHELL_PACKAGE, mode, 5_000L, SessionTimeouts(),
-                        "", "", SHELL_ACTIVITY, apk.absolutePath,
-                    ),
-                ).also {
-                    it.addLifecycleCallback(lifecycle)
-                    it.addGlassesEventListener(events)
-                    it.addCustomCmdCallback(messages)
-                    it.connect(authToken)
-                }
+                open(SHELL_PACKAGE, mode, apk.absolutePath, authToken)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.value = LinkState.DISCONNECTED
                 fail("Could not connect: ${e.message}")
             }
+        }
+    }
+
+    /** Set while [open] runs for the current package, to retry with the earlier one. */
+    private var fallback: (() -> Unit)? = null
+
+    private fun open(shellPackage: String, mode: AiInterceptMode, apkPath: String, authToken: String) {
+        // The SDK only launches an app that is already installed, so if installing the
+        // current one fails, the previous one can still be started.
+        fallback = if (shellPackage != SHELL_PACKAGE) {
+            null
+        } else {
+            {
+                note("Install failed; opening the previous glasses app instead…")
+                scope.launch {
+                    delay(2_000)
+                    try {
+                        open(PREVIOUS_SHELL_PACKAGE, mode, apkPath, authToken)
+                    } catch (e: IllegalStateException) {
+                        _state.value = LinkState.DISCONNECTED
+                        fail("Could not connect: ${e.message}")
+                    }
+                }
+            }
+        }
+        _state.value = LinkState.CONNECTING
+        note("Starting $shellPackage ($mode)…")
+        session = manager.create(
+            SessionConfig(
+                SessionType.CUSTOM_APP, shellPackage, mode, 5_000L, SessionTimeouts(),
+                "", "", SHELL_ACTIVITY, apkPath,
+            ),
+        ).also {
+            it.addLifecycleCallback(lifecycle)
+            it.addGlassesEventListener(events)
+            it.addCustomCmdCallback(messages)
+            it.connect(authToken)
         }
     }
 
@@ -193,6 +219,9 @@ class GlassesLab(
             note("disconnected: $reason")
         }
         override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
+            val retry = fallback.takeIf { errorCode == SessionErrorCode.GLASSES_APP_INSTALL_FAILED }
+            fallback = null
+            if (!success && retry != null) return retry()
             if (!success) _state.value = LinkState.DISCONNECTED
             if (success) note("glasses app launched") else fail(launchProblem(errorCode))
         }
@@ -213,6 +242,7 @@ class GlassesLab(
     private companion object {
         const val APK_ASSET = "spike-shell-debug.apk"
         const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell2"
+        const val PREVIOUS_SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell"
         const val SHELL_ACTIVITY = "com.sunlitlabs.rokidassistant.shellspike.SpikeActivity"
 
         // Must match PhoneLink in the glasses app.
