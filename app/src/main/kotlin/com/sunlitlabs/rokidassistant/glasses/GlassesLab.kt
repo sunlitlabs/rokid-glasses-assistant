@@ -4,20 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.net.wifi.WifiManager
 import com.rokid.cxr.Caps
-import com.rokid.cxr.session.AiInterceptMode
-import com.rokid.cxr.session.CloseReason
-import com.rokid.cxr.session.CxrSession
-import com.rokid.cxr.session.CxrSessionManager
-import com.rokid.cxr.session.GlassesInfo
-import com.rokid.cxr.session.ICustomCmdSessionCallback
-import com.rokid.cxr.session.IGlassesEventListener
-import com.rokid.cxr.session.ISessionLifecycleCbk
-import com.rokid.cxr.session.PausedReason
-import com.rokid.cxr.session.SessionConfig
-import com.rokid.cxr.session.SessionErrorCode
-import com.rokid.cxr.session.SessionTimeouts
-import com.rokid.cxr.session.SessionType
-import com.rokid.cxr.session.TerminatingReason
+import com.rokid.cxr.link.CXRLink
+import com.rokid.cxr.link.callbacks.ICXRLinkCbk
+import com.rokid.cxr.link.callbacks.ICustomCmdCbk
+import com.rokid.cxr.link.callbacks.IGlassAppCbk
+import com.rokid.cxr.link.utils.CxrDefs
+import com.rokid.cxr.link.utils.GlassInfo
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -33,7 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Whether a session with the glasses app is open. */
+/** Whether our glasses app is running and reachable. */
 enum class LinkState(val label: String) {
     DISCONNECTED("Not connected"),
     CONNECTING("Connecting…"),
@@ -41,10 +33,13 @@ enum class LinkState(val label: String) {
 }
 
 /**
- * The link to our glasses app (the `:spike-shell` module): authorizes, launches it (which
- * also wakes the glasses), exchanges messages, and logs what the glasses tell the phone.
- * The SDK ends the session when the glasses app leaves the front. See
- * docs/SHELL_SPIKE_CHECKLIST.md.
+ * The link to our glasses app (the `:spike-shell` module): authorizes, installs and
+ * launches it, exchanges messages, and logs what the glasses tell the phone.
+ *
+ * Uses the lower-level [CXRLink] rather than `CxrSession`. The session wrapper starts
+ * installing as soon as the Hi Rokid service binds, and fails if the glasses' Bluetooth
+ * link isn't up yet. Waiting for both is what the community installers do
+ * (github.com/Anezium/RokidBrew). See docs/SHELL_SPIKE_CHECKLIST.md.
  */
 class GlassesLab(
     private val context: Context,
@@ -53,19 +48,17 @@ class GlassesLab(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val manager by lazy { CxrSessionManager.getInstance(context) }
-    private var session: CxrSession? = null
+    private var link: CXRLink? = null
+    private var serviceUp = false
+    private var glassesUp = false
+    private var started = false
+    private var timeout: Job? = null
     private var ticker: Job? = null
 
     private val _log = MutableStateFlow(emptyList<String>())
 
     /** Newest first. */
     val log = _log.asStateFlow()
-
-    fun note(line: String) {
-        val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-        _log.update { (listOf("$time  $line") + it).take(80) }
-    }
 
     private val _problem = MutableStateFlow<String?>(null)
 
@@ -75,7 +68,12 @@ class GlassesLab(
     private val _state = MutableStateFlow(LinkState.DISCONNECTED)
     val state = _state.asStateFlow()
 
-    /** Authorizes if needed, then opens a session, which wakes the glasses. */
+    fun note(line: String) {
+        val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+        _log.update { (listOf("$time  $line") + it).take(80) }
+    }
+
+    /** Authorizes if needed, then installs (first time) and launches the glasses app. */
     fun connect(activity: Activity, blockRokidAssistant: Boolean) {
         if (_state.value != LinkState.DISCONNECTED) return
         _problem.value = null
@@ -94,90 +92,160 @@ class GlassesLab(
                         }
                     }
                 }
-                // Reopening at once makes the glasses report the old app exiting, which
-                // kills the new session.
-                manager.getSession()?.let {
-                    it.close()
-                    delay(2_000)
-                }
-                val mode = if (blockRokidAssistant) AiInterceptMode.BLOCK_AI else AiInterceptMode.ALLOW_WITH_PAUSE
-                open(SHELL_PACKAGE, mode, apk.absolutePath, authToken)
+                open(authToken, apk.absolutePath, blockRokidAssistant)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = LinkState.DISCONNECTED
                 fail("Could not connect: ${e.message}")
             }
         }
     }
 
-    /** Set while [open] runs for the current package, to retry with the earlier one. */
-    private var fallback: (() -> Unit)? = null
+    private fun open(authToken: String, apkPath: String, block: Boolean) {
+        release()
+        val newLink = CXRLink(context.applicationContext)
+        link = newLink
+        val app = appCallback(newLink, apkPath, block)
 
-    private fun open(shellPackage: String, mode: AiInterceptMode, apkPath: String, authToken: String) {
-        // The SDK only launches an app that is already installed, so if installing the
-        // current one fails, the previous one can still be started.
-        fallback = if (shellPackage != SHELL_PACKAGE) {
-            null
-        } else {
-            {
-                note("Install failed; opening the previous glasses app instead…")
-                scope.launch {
-                    delay(2_000)
-                    try {
-                        open(PREVIOUS_SHELL_PACKAGE, mode, apkPath, authToken)
-                    } catch (e: IllegalStateException) {
-                        _state.value = LinkState.DISCONNECTED
-                        fail("Could not connect: ${e.message}")
-                    }
-                }
+        fun proceed() {
+            if (started || !serviceUp || !glassesUp) return
+            started = true
+            newLink.setInterruptAiWake(block)
+            note("Checking for the glasses app…")
+            limit(30, "No answer when checking for the glasses app.")
+            newLink.appIsInstalled(app)
+        }
+
+        newLink.setCXRLinkCbk(object : ICXRLinkCbk {
+            override fun onCXRLConnected(isConnected: Boolean) = onMain(newLink) {
+                serviceUp = isConnected
+                note("Hi Rokid service: ${upOrDown(isConnected)}")
+                proceed()
+            }
+
+            override fun onGlassBtConnected(isConnected: Boolean) = onMain(newLink) {
+                glassesUp = isConnected
+                note("Glasses Bluetooth: ${upOrDown(isConnected)}")
+                proceed()
+            }
+
+            override fun onGlassDeviceInfo(deviceInfo: GlassInfo) = Unit
+            override fun onGlassWearingStatus(wearing: Boolean) = onMain(newLink) { note("wearing=$wearing") }
+            override fun onGlassAiAssistStart() = onMain(newLink) { note("event: ASSISTANT WOKE") }
+            override fun onGlassAiAssistStop() = onMain(newLink) { note("event: assistant stopped") }
+            override fun onGlassAiInterrupt(interruptWake: Boolean) =
+                onMain(newLink) { note("event: assistant interrupted=$interruptWake") }
+            override fun onGlassLauncherResume() = onMain(newLink) { note("event: Rokid launcher in front") }
+        })
+        newLink.setCXRCustomCmdCbk(object : ICustomCmdCbk {
+            override fun onCustomCmdResult(key: String, payload: ByteArray) = onMain(newLink) {
+                val text = runCatching { Caps.fromBytes(payload).at(0).string }
+                    .getOrElse { "${payload.size} unreadable bytes" }
+                note("glasses [$key] $text")
+            }
+        })
+        newLink.setCXRGlassAppCbk(app)
+
+        val session = CxrDefs.CXRSession(CxrDefs.CXRSessionType.CUSTOMAPP, SHELL_PACKAGE)
+        if (!newLink.configCXRSession(session)) return fail("The SDK rejected the session setup.")
+        note("Waiting for Hi Rokid and the glasses…")
+        limit(30, "Gave up waiting for the glasses. Are they awake and shown as connected in Hi Rokid?")
+        if (!newLink.connect(authToken)) fail("Could not reach the Hi Rokid app.")
+    }
+
+    private fun appCallback(owner: CXRLink, apkPath: String, block: Boolean) = object : IGlassAppCbk {
+        override fun onQueryAppResult(installed: Boolean) = onMain(owner) {
+            if (installed) {
+                launchApp()
+            } else {
+                note("Installing the glasses app…")
+                limit(120, "No answer while installing the glasses app.")
+                owner.appUploadAndInstall(apkPath, this)
             }
         }
-        _state.value = LinkState.CONNECTING
-        note("Starting $shellPackage ($mode)…")
-        session = manager.create(
-            SessionConfig(
-                SessionType.CUSTOM_APP, shellPackage, mode, 5_000L, SessionTimeouts(),
-                "", "", SHELL_ACTIVITY, apkPath,
-            ),
-        ).also {
-            it.addLifecycleCallback(lifecycle)
-            it.addGlassesEventListener(events)
-            it.addCustomCmdCallback(messages)
-            it.connect(authToken)
+
+        override fun onInstallAppResult(success: Boolean) = onMain(owner) {
+            if (success) {
+                note("Installed.")
+                launchApp()
+            } else {
+                val wifi = context.getSystemService(WifiManager::class.java).isWifiEnabled
+                fail("The glasses app failed to install. Phone Wi-Fi is ${if (wifi) "on" else "OFF"}.")
+            }
+        }
+
+        private fun launchApp() {
+            limit(30, "No answer when launching the glasses app.")
+            owner.appStart(SHELL_ACTIVITY, block, this)
+        }
+
+        override fun onOpenAppResult(success: Boolean) = onMain(owner) {
+            if (success) connected() else fail("The glasses app is installed but would not open.")
+        }
+
+        override fun onGlassAppResume(resumed: Boolean) = onMain(owner) {
+            if (resumed) connected() else note("event: glasses app left")
+        }
+
+        override fun onStopAppResult(success: Boolean) = Unit
+        override fun onUnInstallAppResult(success: Boolean) = Unit
+    }
+
+    /** SDK callbacks arrive on other threads, possibly after the link was dropped. */
+    private fun onMain(owner: CXRLink, block: () -> Unit) {
+        scope.launch { if (link === owner) block() }
+    }
+
+    private fun upOrDown(up: Boolean) = if (up) "connected" else "not connected"
+
+    private fun connected() {
+        timeout?.cancel()
+        if (_state.value != LinkState.CONNECTED) {
+            _state.value = LinkState.CONNECTED
+            note("connected")
+        }
+    }
+
+    private fun limit(seconds: Int, message: String) {
+        timeout?.cancel()
+        timeout = scope.launch {
+            delay(seconds * 1_000L)
+            fail(message)
         }
     }
 
     private fun fail(message: String) {
         _problem.value = message
         note(message)
+        // Last: this can be running inside the timeout job that release() cancels.
+        release()
+        _state.value = LinkState.DISCONNECTED
     }
 
-    private fun launchProblem(error: SessionErrorCode?): String {
-        val wifiOn = context.getSystemService(WifiManager::class.java).isWifiEnabled
-        val hint = if (error != SessionErrorCode.GLASSES_APP_INSTALL_FAILED) {
-            ""
-        } else if (!wifiOn) {
-            " Phone Wi-Fi is off; turn it on and try again."
-        } else {
-            " Phone Wi-Fi is on. Try restarting the glasses and checking Hi Rokid shows them connected."
-        }
-        return "Launch failed: $error.$hint"
+    private fun release() {
+        timeout?.cancel()
+        timeout = null
+        val old = link
+        link = null
+        serviceUp = false
+        glassesUp = false
+        started = false
+        runCatching { old?.disconnect() }
     }
 
     fun disconnect() {
         ticker?.cancel()
         ticker = null
-        manager.getSession()?.close()
-        session = null
+        release()
         _state.value = LinkState.DISCONNECTED
+        note("disconnected")
     }
 
     fun send(text: String) {
-        val active = session
+        val active = link
         if (active == null || _state.value != LinkState.CONNECTED) return note("Not connected, not sent: $text")
-        val result = active.sendCustomCmd(TO_GLASSES, Caps().apply { write(text) }, ByteArray(0))
-        note(if (result.isSuccess) "sent: $text" else "send failed: ${result.message}")
+        val result = active.sendCustomCmd(TO_GLASSES, Caps().apply { write(text) })
+        note("sent: $text (result $result)")
     }
 
     /** Sends a numbered message every 15 seconds, to see whether it survives a locked phone. */
@@ -196,53 +264,9 @@ class GlassesLab(
         }
     }
 
-    private val messages = object : ICustomCmdSessionCallback {
-        override fun onCustomCmdResult(key: String, payload: ByteArray?) {
-            if (payload == null) return note("glasses [$key] empty message")
-            val text = runCatching { Caps.fromBytes(payload).at(0).string }
-                .getOrElse { "${payload.size} unreadable bytes" }
-            note("glasses [$key] $text")
-        }
-    }
-
-    private val lifecycle = object : ISessionLifecycleCbk {
-        override fun onSessionStarted() {
-            _state.value = LinkState.CONNECTED
-            note("connected")
-        }
-        override fun onSessionPaused(reason: PausedReason) = note("session paused: $reason")
-        override fun onSessionResumed() = note("session resumed")
-        override fun onSessionTerminating(reason: TerminatingReason, gracePeriodMs: Long) =
-            note("session ending: $reason")
-        override fun onSessionClosed(reason: CloseReason) {
-            _state.value = LinkState.DISCONNECTED
-            note("disconnected: $reason")
-        }
-        override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
-            val retry = fallback.takeIf { errorCode == SessionErrorCode.GLASSES_APP_INSTALL_FAILED }
-            fallback = null
-            if (!success && retry != null) return retry()
-            if (!success) _state.value = LinkState.DISCONNECTED
-            if (success) note("glasses app launched") else fail(launchProblem(errorCode))
-        }
-    }
-
-    private val events = object : IGlassesEventListener {
-        override fun onGlassesAppResumed() = note("event: glasses app in front")
-        override fun onGlassesAppPaused() = note("event: glasses app left")
-        override fun onWearingStatusChanged(isWearing: Boolean) = note("event: wearing=$isWearing")
-        override fun onDeviceInfoChanged(info: GlassesInfo) = Unit
-        override fun onScreenOff() = note("event: screen off")
-        override fun onScreenOn() = note("event: screen on")
-        override fun onLauncherResumed() = note("event: Rokid launcher in front")
-        override fun onAiWake() = note("event: ASSISTANT WOKE")
-        override fun onAiInterruptChanged(interrupted: Boolean) = note("event: assistant interrupted=$interrupted")
-    }
-
     private companion object {
         const val APK_ASSET = "spike-shell-debug.apk"
         const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell2"
-        const val PREVIOUS_SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.shell"
         const val SHELL_ACTIVITY = "com.sunlitlabs.rokidassistant.shellspike.SpikeActivity"
 
         // Must match PhoneLink in the glasses app.
