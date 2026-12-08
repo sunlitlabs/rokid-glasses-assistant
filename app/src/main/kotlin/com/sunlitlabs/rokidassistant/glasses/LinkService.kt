@@ -26,7 +26,7 @@ class LinkService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Rokid Assistant")
+            .setContentTitle("Glint")
             .setContentText("Linked to your glasses")
             .setContentIntent(
                 PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
