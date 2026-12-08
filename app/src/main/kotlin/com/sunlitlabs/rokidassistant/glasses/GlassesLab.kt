@@ -55,6 +55,8 @@ class GlassesLab(
     private var serviceUp = false
     private var glassesUp = false
     private var started = false
+    private var appAnswered = false
+    private var installing = false
     private var timeout: Job? = null
     private var ticker: Job? = null
     private val prefs = context.getSharedPreferences("glasses", Context.MODE_PRIVATE)
@@ -116,9 +118,23 @@ class GlassesLab(
             if (started || !serviceUp || !glassesUp) return
             started = true
             newLink.setInterruptAiWake(block)
-            note("Checking for the glasses app…")
-            limit(30, "No answer when checking for the glasses app.")
-            newLink.appIsInstalled(app)
+            // As the home app it is usually running already, so ask it first. Hi Rokid's
+            // "is it installed?" has gone unanswered, or said no, while it was running.
+            note("Looking for the running glasses app…")
+            limit(30, "No answer from the glasses.")
+            newLink.sendCustomCmd(TO_GLASSES, Caps().apply { write("status") })
+            scope.launch {
+                delay(3_000)
+                if (link !== newLink || _state.value == LinkState.CONNECTED) return@launch
+                if (isCurrent()) {
+                    limit(30, "No answer when launching the glasses app.")
+                    newLink.appStart(SHELL_ACTIVITY, block, app)
+                } else {
+                    note("Checking for the glasses app…")
+                    limit(30, "No answer when checking for the glasses app.")
+                    newLink.appIsInstalled(app)
+                }
+            }
         }
 
         newLink.setCXRLinkCbk(object : ICXRLinkCbk {
@@ -156,6 +172,10 @@ class GlassesLab(
                 val text = runCatching { Caps.fromBytes(payload).at(0).string }
                     .getOrElse { "${payload.size} unreadable bytes" }
                 note("glasses [$key] $text")
+                if (key == TO_PHONE) {
+                    appAnswered = true
+                    if (!installing && isCurrent() && _state.value == LinkState.CONNECTING) connected()
+                }
             }
         })
         newLink.setCXRGlassAppCbk(app)
@@ -171,24 +191,24 @@ class GlassesLab(
         private var wasInstalled = false
 
         override fun onQueryAppResult(installed: Boolean) = onMain(owner) {
-            wasInstalled = installed
-            // Reinstall once per phone app version, so the glasses app keeps up with it.
-            if (installed && prefs.getInt(INSTALLED_BUILD, 0) == BuildConfig.VERSION_CODE) {
-                launchApp()
-            } else {
-                note(if (installed) "Updating the glasses app…" else "Installing the glasses app…")
-                limit(120, "No answer while installing the glasses app.")
-                owner.appUploadAndInstall(apkPath, this)
-            }
+            wasInstalled = installed || appAnswered
+            note(if (wasInstalled) "Updating the glasses app…" else "Installing the glasses app…")
+            installing = true
+            limit(120, "No answer while installing the glasses app.")
+            owner.appUploadAndInstall(apkPath, this)
         }
 
         override fun onInstallAppResult(success: Boolean) = onMain(owner) {
+            installing = false
             val wifi = context.getSystemService(WifiManager::class.java).isWifiEnabled
             val failure = "The glasses app failed to install. Phone Wi-Fi is ${if (wifi) "on" else "OFF"}."
             if (success) {
                 prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                 note("Installed.")
                 launchApp()
+            } else if (appAnswered) {
+                note("$failure Using the copy already running.")
+                connected()
             } else if (wasInstalled) {
                 note("$failure Opening the copy already there.")
                 launchApp()
@@ -203,7 +223,13 @@ class GlassesLab(
         }
 
         override fun onOpenAppResult(success: Boolean) = onMain(owner) {
-            if (success) connected() else fail("The glasses app is installed but would not open.")
+            if (success) {
+                connected()
+            } else {
+                // Perhaps it was uninstalled: check and install again next time.
+                if (!appAnswered) prefs.edit().remove(INSTALLED_BUILD).apply()
+                giveUp("The glasses app would not open.")
+            }
         }
 
         override fun onGlassAppResume(resumed: Boolean) = onMain(owner) {
@@ -242,6 +268,19 @@ class GlassesLab(
         timeout?.cancel()
         timeout = scope.launch {
             delay(seconds * 1_000L)
+            giveUp(message)
+        }
+    }
+
+    /** Whether this version of the phone app already put its glasses app on the glasses. */
+    private fun isCurrent() = prefs.getInt(INSTALLED_BUILD, 0) == BuildConfig.VERSION_CODE
+
+    /** A step went wrong; if the glasses app has been talking to us, that is still a link. */
+    private fun giveUp(message: String) {
+        if (appAnswered) {
+            note("$message The glasses app is answering, so carrying on.")
+            connected()
+        } else {
             fail(message)
         }
     }
@@ -263,6 +302,8 @@ class GlassesLab(
         serviceUp = false
         glassesUp = false
         started = false
+        appAnswered = false
+        installing = false
         runCatching { old?.disconnect() }
     }
 
@@ -306,5 +347,6 @@ class GlassesLab(
 
         // Must match PhoneLink in the glasses app.
         const val TO_GLASSES = "ra_to_glasses"
+        const val TO_PHONE = "ra_to_phone"
     }
 }
