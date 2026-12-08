@@ -11,8 +11,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.sunlitlabs.rokidassistant.shellspike"
-        minSdk = 26
+        // Changed whenever the glasses app changes: CXR-L only launches an app that is
+        // already installed, it does not update it.
+        applicationId = "com.sunlitlabs.rokidassistant.shell"
+        minSdk = 28
         targetSdk = 35
         versionCode = 1
         versionName = "spike"
@@ -30,4 +32,5 @@ android {
 
 dependencies {
     implementation(libs.core.ktx)
+    implementation("com.rokid.cxr:cxr-service-bridge:1.11")
 }

@@ -54,9 +54,6 @@ fun MainScreen(viewModel: MainViewModel) {
             Button(onClick = { viewModel.authorize(activity) }) {
                 Text("Authorize Glasses")
             }
-            Button(onClick = { viewModel.sideloadSpikeShell(activity) }) {
-                Text("Sideload Spike Shell")
-            }
             Button(onClick = viewModel::connect, enabled = connectionState != GlassesConnectionState.CONNECTED) {
                 Text("Connect Glasses")
             }
@@ -83,6 +80,8 @@ fun MainScreen(viewModel: MainViewModel) {
             ) {
                 Text(if (isAsking) "Streaming..." else "Ask Assistant")
             }
+
+            GlassesLabSection()
 
             ApiKeySection()
 

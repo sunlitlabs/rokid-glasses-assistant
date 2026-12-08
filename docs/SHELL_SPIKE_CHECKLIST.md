@@ -39,12 +39,26 @@ work -- this spike reuses the same `authToken`.
       next step is adding a minimal `android.bluetooth` BLE/GATT (or socket) round-trip
       to `SpikeActivity` and re-testing. Record whatever quick manual test was actually
       done here, or "not attempted, gated on Q1/Q2."
-- [ ] **4. Does it receive raw touchpad/button input?** `SpikeActivity` overrides
+- [x] **4. Does it receive raw touchpad/button input?** `SpikeActivity` overrides
       `dispatchKeyEvent`/`dispatchTouchEvent`/`dispatchGenericMotionEvent` and prints
       every one it sees. Try: tap the touchpad, swipe forward/back, double-tap, long
       -press, and the capture button -- for each, note what appeared on screen (exact
       `keyCode`/`action` values, or "nothing" if silent). This is the answer to the
       standing "no button API" gap noted throughout `docs/ROKID_RESEARCH.md`.
+
+## Results (2026-12-07, on the real glasses)
+
+| Gesture | Spike app | What the system does |
+|---|---|---|
+| Swipe forward / back | receives it | nothing observed |
+| Single tap | receives it | nothing observed |
+| Double tap | not usable | leaves the app |
+| Press and hold | not usable | starts the assistant |
+| Capture button | not usable | built-in camera |
+
+Verdict: **go** for a glasses app driven by swipe and tap. The key codes were not noted.
+Q2: no sign the app takes over HOME; not separately tested. Q3 (talking to the phone) is
+still untested and is the next thing to prove.
 
 ## After running
 
@@ -55,3 +69,18 @@ work -- this spike reuses the same `authToken`.
 - [ ] If Q1 is a hard "no," the fallback research directions are CXR-M (unconfirmed
       self-serve status) and ADB-based direct sideload via the Developer Mode toggle in
       Hi Rokid you already found -- not solved here, just noted as the next thing to try.
+
+## Second round: messaging, assistant, home app, buttons
+
+Run from the app's **Glasses tests** section (`GlassesLab.kt`), which replaces the old
+Sideload button. The glasses app installs under `com.sunlitlabs.rokidassistant.shell`.
+CXR-L launches an installed app without updating it, so change that id whenever the
+glasses app changes, until updating it is solved.
+
+- [ ] Phone to glasses, and glasses to phone, messages arrive.
+- [ ] Repeating messages continue with the phone locked.
+- [ ] Press and hold reports `ASSISTANT WOKE`; with "Blocking Rokid Assistant", does the
+      built-in assistant stay quiet?
+- [ ] Can the app become the default home app (role request or home settings)?
+- [ ] Can the key watcher accessibility service be enabled, and does it see the capture
+      button?
