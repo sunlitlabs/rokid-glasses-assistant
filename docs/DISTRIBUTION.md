@@ -4,9 +4,9 @@
 
 Every push to `main` builds a signed release APK and publishes it as a GitHub Release
 (`.github/workflows/release.yml`). The repo is public, and the app updates itself from
-those releases (`update/AppUpdater.kt`): on opening it asks GitHub for the latest
-release and, if that one is newer, shows an **Update** button. No token, Obtainium or
-other account is needed.
+those releases (`update/`): it asks GitHub for the latest release on opening, on
+returning to it (at most every 10 minutes) and on **Check Now** under Setup. A newer one
+shows an **Install update** button. No token, Obtainium or other account is needed.
 
 - Android always asks you to confirm an install; updates are never silent.
 - Pre-releases are ignored.
@@ -17,8 +17,8 @@ other account is needed.
 
 1. On the phone, open the repo's latest release on GitHub and download the APK.
 2. Open it and allow your browser to install unknown apps.
-3. The first time you tap **Update** inside the app, Android asks you to allow installs
-   from the app itself. Allow it, then tap **Update** again.
+3. The first time you tap **Install** inside the app, Android asks you to allow installs
+   from the app itself. Allow it, then tap **Install** again.
 
 ## Because the repo is public
 
