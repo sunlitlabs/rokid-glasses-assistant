@@ -35,6 +35,9 @@ enum class LinkState(val label: String) {
     CONNECTED("Connected"),
 }
 
+/** Progress of installing the glasses app, for showing next to the button. */
+data class GlassesUpdate(val message: String, val running: Boolean = false)
+
 /**
  * The link to our glasses app (the `:spike-shell` module): authorizes, installs and
  * launches it, exchanges messages, and logs what the glasses tell the phone.
@@ -58,7 +61,7 @@ class GlassesLab(
     private var appAnswered = false
     private var installing = false
     private var timeout: Job? = null
-    private var ticker: Job? = null
+    private var updateJob: Job? = null
     private val prefs = context.getSharedPreferences("glasses", Context.MODE_PRIVATE)
 
     private val _log = MutableStateFlow(emptyList<String>())
@@ -73,6 +76,11 @@ class GlassesLab(
 
     private val _state = MutableStateFlow(LinkState.DISCONNECTED)
     val state = _state.asStateFlow()
+
+    private val _update = MutableStateFlow<GlassesUpdate?>(null)
+
+    /** The last or current glasses app update; null if none was tried. */
+    val update = _update.asStateFlow()
 
     fun note(line: String) {
         val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
@@ -309,12 +317,13 @@ class GlassesLab(
         started = false
         appAnswered = false
         installing = false
+        updateJob?.cancel()
+        updateJob = null
+        if (_update.value?.running == true) finishUpdate("Update interrupted: the connection was closed.")
         runCatching { old?.disconnect() }
     }
 
     fun disconnect() {
-        ticker?.cancel()
-        ticker = null
         release()
         _state.value = LinkState.DISCONNECTED
         context.stopService(Intent(context, LinkService::class.java))
@@ -327,31 +336,51 @@ class GlassesLab(
      */
     fun updateGlassesApp() {
         val active = link
-        if (active == null || _state.value != LinkState.CONNECTED) return note("Connect first.")
-        if (installing) return note("Already updating.")
+        if (active == null || _state.value != LinkState.CONNECTED) return finishUpdate("Connect first.")
+        if (installing) return
         installing = true
-        note("Updating the glasses app… this can take a couple of minutes.")
-        val job = scope.launch {
-            delay(120_000)
+        note("Updating the glasses app…")
+        // Counts up, so a slow install doesn't look like a dead button.
+        updateJob = scope.launch {
+            for (second in 0 until UPDATE_LIMIT_SECONDS) {
+                _update.value = GlassesUpdate("Sending to the glasses… ${second}s (can take 2 minutes)", running = true)
+                delay(1_000)
+            }
             installing = false
-            note("No answer to the update.")
+            finishUpdate("No answer after 2 minutes. Wake the glasses and try again.")
         }
-        active.appUploadAndInstall(
-            File(context.filesDir, APK_ASSET).absolutePath,
-            object : IGlassAppCbk by ignoreResults {
-                override fun onInstallAppResult(success: Boolean) = onMain(active) {
-                    job.cancel()
-                    installing = false
-                    if (success) {
-                        prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
-                        note("Glasses app updated.")
-                        active.appStart(SHELL_ACTIVITY, false, ignoreResults)
-                    } else {
-                        note("The glasses app update failed.")
+        val accepted = runCatching {
+            active.appUploadAndInstall(
+                File(context.filesDir, APK_ASSET).absolutePath,
+                object : IGlassAppCbk by ignoreResults {
+                    override fun onInstallAppResult(success: Boolean) = onMain(active) {
+                        updateJob?.cancel()
+                        installing = false
+                        if (success) {
+                            prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
+                            finishUpdate("Updated to ${BuildConfig.VERSION_NAME}.")
+                            active.appStart(SHELL_ACTIVITY, false, ignoreResults)
+                        } else {
+                            finishUpdate("The glasses reported that the install failed.")
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
+        accepted.onFailure {
+            updateJob?.cancel()
+            installing = false
+            finishUpdate("Could not start the update: ${it.message}")
+        }
+    }
+
+    private fun finishUpdate(message: String) {
+        _update.value = GlassesUpdate(message)
+        note(message)
+    }
+
+    fun clearLog() {
+        _log.value = emptyList()
     }
 
     fun send(text: String) {
@@ -361,23 +390,8 @@ class GlassesLab(
         note("sent: $text (result $result)")
     }
 
-    /** Sends a numbered message every 15 seconds, to see whether it survives a locked phone. */
-    fun toggleTicker() {
-        ticker?.let {
-            it.cancel()
-            ticker = null
-            return note("Repeating messages stopped.")
-        }
-        ticker = scope.launch {
-            var count = 1
-            while (true) {
-                send("tick ${count++}")
-                delay(15_000)
-            }
-        }
-    }
-
     private companion object {
+        const val UPDATE_LIMIT_SECONDS = 120
         const val APK_ASSET = "spike-shell-debug.apk"
         const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.glasses"
         const val INSTALLED_BUILD = "installed_build"
