@@ -233,3 +233,8 @@ in `docs/HARDWARE_ARRIVAL_CHECKLIST.md`. Highlights:
 
 Questions can go to `bridge/` (Claude Code with claude.ai connectors, read-only tools)
 instead of the API. See `bridge/README.md`. Where it is hosted is not decided yet.
+
+## Home app
+
+Decided 2026-12-08: Rokid's launcher stays the default home app for now. What was learned,
+for a possible future Hi Rokid replacement, is in [HI_ROKID_REPLACEMENT.md](HI_ROKID_REPLACEMENT.md).
