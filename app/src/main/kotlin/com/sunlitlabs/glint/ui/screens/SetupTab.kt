@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +34,16 @@ fun SetupTab(app: GlintApp, blockAssistant: Boolean, onBlockAssistant: (Boolean)
             },
         )
         Button(
-            onClick = lab::updateGlassesApp,
+            onClick = { lab.updateGlassesApp() },
             enabled = state == LinkState.CONNECTED && !running,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (running) "Updating…" else "Update Glasses App") }
+        OutlinedButton(
+            onClick = { lab.updateGlassesApp(removeFirst = true) },
+            enabled = state == LinkState.CONNECTED && !running,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Remove and Reinstall") }
+        Text("Use this if updating fails. It resets the glasses app's permissions.")
         if (state != LinkState.CONNECTED) Text("Connect on the Home tab first.")
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
         update?.let { Text(it.message) }
