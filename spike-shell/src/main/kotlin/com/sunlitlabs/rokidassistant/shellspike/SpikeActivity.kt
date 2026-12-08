@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -25,6 +26,9 @@ class SpikeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setTurnScreenOn(true)
+        setShowWhenLocked(true)
+        wake()
 
         // Only the top two thirds: the bottom of the lens is hard to read.
         log = TextView(this).apply {
@@ -44,6 +48,22 @@ class SpikeActivity : Activity() {
         PhoneLink.start(this)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        wake()
+    }
+
+    /**
+     * Lights the display briefly. The deprecated lock is still what works on these
+     * glasses (as in github.com/Anezium/Rokid-Nexus).
+     */
+    @Suppress("DEPRECATION")
+    private fun wake() {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "assistant:wake")
+            .acquire(3_000)
+    }
+
     override fun onResume() {
         super.onResume()
         PhoneLink.report("shell in front; ${homeStatus()}")
@@ -61,6 +81,7 @@ class SpikeActivity : Activity() {
     }
 
     private fun run(command: String) {
+        wake()
         if (command.startsWith("say:")) return show(command.removePrefix("say:"))
         append("phone: $command")
         when (command) {
