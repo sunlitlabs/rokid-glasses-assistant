@@ -50,7 +50,9 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
 
     private val sessionManager: CxrSessionManager by lazy { CxrSessionManager.getInstance(context) }
     private var session: CxrSession? = null
-    private var authToken: String? = null
+    /** Set by [authorize]; [GlassesLab] opens its own sessions with it. */
+    var authToken: String? = null
+        private set
 
     private val _connectionState = MutableStateFlow(GlassesConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<GlassesConnectionState> = _connectionState.asStateFlow()
@@ -133,60 +135,6 @@ class RokidGlassesBridge(private val context: Context) : GlassesBridge {
     private fun closeOpenSession() {
         sessionManager.getSession()?.close()
         session = null
-    }
-
-    /**
-     * Glasses Shell feasibility spike (docs/SHELL_SPIKE_CHECKLIST.md question 1): sideload
-     * and launch [apkPath] on the glasses via a `CUSTOM_APP` session, reusing the same
-     * create()/connect() flow CUSTOM_VIEW uses -- see docs/ROKID_RESEARCH.md Part C for
-     * why no separate install call is needed. Replaces any open session, since the SDK
-     * allows only one.
-     */
-    suspend fun sideloadAndLaunch(
-        packageName: String,
-        activityName: String,
-        apkPath: String,
-    ): Result<Unit> {
-        val token = authToken
-            ?: return Result.failure(IllegalStateException("Call authorize(activity) before sideloadAndLaunch()"))
-
-        val config = SessionConfig(
-            SessionType.CUSTOM_APP,
-            packageName,
-            AiInterceptMode.ALLOW_WITH_PAUSE,
-            5_000L,
-            SessionTimeouts(),
-            "",
-            "",
-            activityName,
-            apkPath,
-        )
-        val spike = try {
-            closeOpenSession()
-            sessionManager.create(config)
-        } catch (e: IllegalStateException) {
-            return Result.failure(e)
-        }
-
-        return suspendCancellableCoroutine { cont ->
-            spike.addLifecycleCallback(object : ISessionLifecycleCbk {
-                override fun onSessionStarted() = Unit
-                override fun onSessionPaused(reason: PausedReason) = Unit
-                override fun onSessionResumed() = Unit
-                override fun onSessionTerminating(reason: TerminatingReason, gracePeriodMs: Long) = Unit
-                override fun onSessionClosed(reason: CloseReason) = Unit
-                override fun onConnectResult(success: Boolean, errorCode: SessionErrorCode?) {
-                    // The SDK may report again later; resuming twice would crash.
-                    if (!cont.isActive) return
-                    if (success) {
-                        cont.resume(Result.success(Unit))
-                    } else {
-                        cont.resume(Result.failure(IllegalStateException(errorCode.toString())))
-                    }
-                }
-            })
-            spike.connect(token)
-        }
     }
 
     private val lifecycleCallback = object : ISessionLifecycleCbk {
