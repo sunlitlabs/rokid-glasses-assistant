@@ -76,7 +76,7 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/rokid-assistant-${{ steps.version.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/glint-${{ steps.version.outputs.name }}.apk"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.RokidAssistant" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Glint" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor" tools:targetApi="21">@color/app_background</item>
         <item name="android:windowBackground">@color/app_background</item>
     </style>

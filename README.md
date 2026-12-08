@@ -31,7 +31,7 @@ what the demo buttons do.
 ## Repo layout
 
 ```
-app/src/main/kotlin/com/sunlitlabs/rokidassistant/
+app/src/main/kotlin/com/sunlitlabs/glint/
   glasses/          GlassesBridge interface + MockGlassesBridge + RokidGlassesBridge
   assistant/         Claude backend (your own API key, entered in the app) plus a fake engine
   integrations/
