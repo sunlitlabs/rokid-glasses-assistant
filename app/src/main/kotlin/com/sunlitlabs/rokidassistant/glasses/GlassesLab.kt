@@ -126,7 +126,7 @@ class GlassesLab(
             scope.launch {
                 delay(3_000)
                 if (link !== newLink || _state.value == LinkState.CONNECTED) return@launch
-                if (isCurrent()) {
+                if (hasInstalled()) {
                     limit(30, "No answer when launching the glasses app.")
                     newLink.appStart(SHELL_ACTIVITY, block, app)
                 } else {
@@ -174,7 +174,7 @@ class GlassesLab(
                 note("glasses [$key] $text")
                 if (key == TO_PHONE) {
                     appAnswered = true
-                    if (!installing && isCurrent() && _state.value == LinkState.CONNECTING) connected()
+                    if (!installing && _state.value == LinkState.CONNECTING) connected()
                 }
             }
         })
@@ -190,7 +190,9 @@ class GlassesLab(
     private fun appCallback(owner: CXRLink, apkPath: String, block: Boolean) = object : IGlassAppCbk {
         private var wasInstalled = false
 
-        override fun onQueryAppResult(installed: Boolean) = onMain(owner) {
+        override fun onQueryAppResult(installed: Boolean) = onMain(owner) onMain@{
+            // This can answer long after the running app has already connected us.
+            if (_state.value == LinkState.CONNECTED) return@onMain
             wasInstalled = installed || appAnswered
             note(if (wasInstalled) "Updating the glasses app…" else "Installing the glasses app…")
             installing = true
@@ -272,8 +274,11 @@ class GlassesLab(
         }
     }
 
-    /** Whether this version of the phone app already put its glasses app on the glasses. */
-    private fun isCurrent() = prefs.getInt(INSTALLED_BUILD, 0) == BuildConfig.VERSION_CODE
+    /** Whether this phone has put the glasses app on the glasses before. */
+    private fun hasInstalled() = prefs.getInt(INSTALLED_BUILD, 0) > 0
+
+    /** Whether it was this version of the phone app that did. */
+    fun isCurrent() = prefs.getInt(INSTALLED_BUILD, 0) == BuildConfig.VERSION_CODE
 
     /** A step went wrong; if the glasses app has been talking to us, that is still a link. */
     private fun giveUp(message: String) {
@@ -314,6 +319,39 @@ class GlassesLab(
         _state.value = LinkState.DISCONNECTED
         context.stopService(Intent(context, LinkService::class.java))
         note("disconnected")
+    }
+
+    /**
+     * Installs this phone app's copy of the glasses app over the running one. Kept apart
+     * from connecting: it is slow, and its failure must not cost the link.
+     */
+    fun updateGlassesApp() {
+        val active = link
+        if (active == null || _state.value != LinkState.CONNECTED) return note("Connect first.")
+        if (installing) return note("Already updating.")
+        installing = true
+        note("Updating the glasses app… this can take a couple of minutes.")
+        val job = scope.launch {
+            delay(120_000)
+            installing = false
+            note("No answer to the update.")
+        }
+        active.appUploadAndInstall(
+            File(context.filesDir, APK_ASSET).absolutePath,
+            object : IGlassAppCbk by ignoreResults {
+                override fun onInstallAppResult(success: Boolean) = onMain(active) {
+                    job.cancel()
+                    installing = false
+                    if (success) {
+                        prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
+                        note("Glasses app updated.")
+                        active.appStart(SHELL_ACTIVITY, false, ignoreResults)
+                    } else {
+                        note("The glasses app update failed.")
+                    }
+                }
+            },
+        )
     }
 
     fun send(text: String) {

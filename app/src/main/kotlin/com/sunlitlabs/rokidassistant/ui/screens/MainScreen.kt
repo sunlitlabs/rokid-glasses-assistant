@@ -73,6 +73,8 @@ fun MainScreen() {
                 Text("Block Rokid's assistant")
             }
 
+            Button(onClick = lab::updateGlassesApp, enabled = connected) { Text("Update Glasses App") }
+
             AskSection(app)
 
             Text("Still testing", style = MaterialTheme.typography.titleMedium)
