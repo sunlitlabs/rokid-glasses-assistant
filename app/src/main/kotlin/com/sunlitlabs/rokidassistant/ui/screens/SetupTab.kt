@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunlitlabs.rokidassistant.RokidAssistantApp
 import com.sunlitlabs.rokidassistant.glasses.LinkState
+import com.sunlitlabs.rokidassistant.update.UpdateCard
 
 @Composable
 fun SetupTab(app: RokidAssistantApp, blockAssistant: Boolean, onBlockAssistant: (Boolean) -> Unit) {
@@ -55,6 +56,8 @@ fun SetupTab(app: RokidAssistantApp, blockAssistant: Boolean, onBlockAssistant: 
         }
         if (state != LinkState.DISCONNECTED) Text("Disconnect to change this.")
     }
+
+    UpdateCard(app.updates)
 
     BridgeSection()
     ApiKeySection()

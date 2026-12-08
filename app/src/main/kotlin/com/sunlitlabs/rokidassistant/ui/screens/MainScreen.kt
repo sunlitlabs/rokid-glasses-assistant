@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sunlitlabs.rokidassistant.RokidAssistantApp
-import com.sunlitlabs.rokidassistant.update.UpdateSection
+import com.sunlitlabs.rokidassistant.update.UpdateBanner
 
 private val TABS = listOf("Home", "Setup", "Developer")
 
@@ -45,8 +45,7 @@ fun MainScreen() {
         Column(Modifier.padding(padding).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("Rokid Assistant", style = MaterialTheme.typography.titleLarge)
-                // Outside the tabs so a download isn't cancelled by switching.
-                UpdateSection()
+                UpdateBanner(app.updates)
             }
             TabRow(selectedTabIndex = tab) {
                 TABS.forEachIndexed { index, title ->
