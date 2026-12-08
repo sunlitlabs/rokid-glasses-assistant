@@ -385,8 +385,11 @@ class GlassesLink(
     /**
      * Installs this phone app's copy of the glasses app over the running one. Kept apart
      * from connecting: it is slow, and its failure must not cost the link.
+     *
+     * [removeFirst] uninstalls the old copy before sending the new one, for when installing
+     * over it fails. That also drops the glasses app's own settings and permissions.
      */
-    fun updateGlassesApp() {
+    fun updateGlassesApp(removeFirst: Boolean = false) {
         val active = link
         if (active == null || _state.value != LinkState.CONNECTED) return finishUpdate("Connect first.")
         if (installing) return
@@ -398,8 +401,13 @@ class GlassesLink(
                 installing = false
                 return@launch finishUpdate(NEEDS_WIFI)
             }
-            note("Updating the glasses app…")
-            upload(active)
+            if (removeFirst) {
+                note("Removing the old glasses app…")
+                remove(active)
+            } else {
+                note("Updating the glasses app…")
+                upload(active)
+            }
             if (!installing) return@launch // it could not start
             for (second in 0 until UPDATE_LIMIT_SECONDS) {
                 _update.value = GlassesUpdate("Sending to the glasses… ${second}s (can take 2 minutes)", running = true)
@@ -410,7 +418,35 @@ class GlassesLink(
         }
     }
 
-    private fun upload(active: CXRLink) {
+    private fun remove(active: CXRLink) {
+        val accepted = runCatching {
+            active.appUninstall(
+                object : IGlassAppCbk by ignoreResults {
+                    override fun onUnInstallAppResult(success: Boolean) = onMain(active) {
+                        // A late answer, after we stopped waiting, must not start an install.
+                        if (!installing) return@onMain
+                        if (success) {
+                            prefs.edit().remove(INSTALLED_BUILD).apply()
+                            note("Removed. Installing the new copy…")
+                            upload(active, removed = true)
+                        } else {
+                            updateJob?.cancel()
+                            installing = false
+                            finishUpdate("The glasses would not remove the old copy.")
+                            relaunch(active)
+                        }
+                    }
+                },
+            )
+        }
+        accepted.onFailure {
+            updateJob?.cancel()
+            installing = false
+            finishUpdate("Could not remove the old copy: ${it.message}")
+        }
+    }
+
+    private fun upload(active: CXRLink, removed: Boolean = false) {
         val accepted = runCatching {
             active.appUploadAndInstall(
                 File(context.filesDir, APK_ASSET).absolutePath,
@@ -421,6 +457,10 @@ class GlassesLink(
                         if (success) {
                             prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                             finishUpdate("Updated to ${BuildConfig.VERSION_NAME}.")
+                        } else if (removed) {
+                            finishUpdate("Removed the old copy, but installing failed. Tap Connect to try again.")
+                            // Nothing left to talk to; connecting installs it afresh.
+                            return@onMain disconnect()
                         } else {
                             finishUpdate("The glasses reported that the install failed.")
                         }

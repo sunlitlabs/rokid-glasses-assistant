@@ -121,3 +121,10 @@ Updating over an installed copy has also failed with Wi-Fi on, so that is a sepa
 - [x] The accessibility service can be turned on. Not yet checked: does it see the
       capture button?
 - [ ] Connect still does not wake sleeping glasses.
+
+## Updating over an installed copy still fails (2026-12-08)
+
+Fails with phone Wi-Fi on and the glasses kept awake. The SDK gives no reason. Rokid-Nexus
+updates its glasses app with the same `appUploadAndInstall`, so the cause is probably
+specific to our setup; reading it needs `adb logcat` over wireless debugging. Meanwhile
+Setup has **Remove and Reinstall** (`appUninstall`, then install), not yet tried.
