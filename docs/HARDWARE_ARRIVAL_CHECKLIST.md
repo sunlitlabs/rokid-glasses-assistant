@@ -41,9 +41,9 @@ HUD rendering, mic, camera, etc.) now describe the *fallback tier*, not the prim
 
 - [ ] `connect()` — does the session actually reach `SessionState.Started`, and does
       `ISessionLifecycleCbk.onConnectResult` fire the way `RokidGlassesBridge` assumes?
-- [ ] `showHud()` / `updateHud()` — does a `HudWirePayload` JSON blob render as *anything*
+- [ ] `showHud()` / `updateHud()` — does the `HudViewJson.kt` layout render as *anything*
       on the glasses? If not, capture what Hi Rokid actually expects (proxy/logging on
-      the phone, or ask Rokid support) and fix `HudWirePayload`/`toWirePayload()`.
+      the phone, or ask Rokid support) and fix `HudViewJson.kt`.
 - [ ] Confirm what `SessionConfig.glassesPackageName` needs to be — try the current guess
       (this app's applicationId) first; if that fails, check whether registering the app
       on `open.rokid.com` issues an identifier to use instead.

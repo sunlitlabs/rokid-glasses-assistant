@@ -125,7 +125,7 @@ interface IGlassesEventListener {
   (`com.sunlitlabs.rokidassistant`) as a guess — it may actually need to be an identifier
   issued when registering the app on `open.rokid.com`. **Correct this once confirmed.**
 - **CUSTOMVIEW JSON schema**: no schema is published anywhere. `RokidGlassesBridge`
-  serializes its own guessed shape (`HudWirePayload`: `title`, `lines`, `footer`) — this
+  serializes its own guessed shape (a flat title/lines/footer object, since replaced by `HudViewJson.kt`) — this
   will almost certainly need to change once we can see what Hi Rokid actually expects,
   or find real docs/traffic to confirm against.
 - **`open.rokid.com` developer registration**: is it truly self-serve, or is there an
@@ -293,7 +293,9 @@ Source (Apache-2.0, confirmed to exist): [jsar-project/AIUI](https://github.com/
 
 ### Biggest remaining unknowns
 
-1. Real CUSTOMVIEW JSON schema (still nothing published; our `HudWirePayload` is a guess).
+1. Whether CXR-L accepts the custom view JSON in `HudViewJson.kt`. Community CXR-M examples
+   (e.g. https://bbs.huaweicloud.com/blogs/472720) use a type/props/children tree, and
+   update with a list of `{action: "update", id, props}`.
 2. Correct value for `SessionConfig.glassesPackageName` on a CUSTOM_VIEW session.
 3. Whether any 3rd-party API surfaces the physical button/touch-bar gestures at all.
 4. Exact display pixel resolution (query at runtime rather than trust either cited figure).

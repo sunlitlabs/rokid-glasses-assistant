@@ -184,8 +184,8 @@ phone notices and offers the update.
 - `minSdk 28` (CXR-L's own stated minimum).
 - HUD is monochrome-green, small, text/line-oriented (`HudCard`: title + lines +
   footer) — matches the RV101's documented "glanceable data layer" character, but the
-  exact CUSTOMVIEW JSON schema is an unverified guess (`HudWirePayload` in
-  `RokidGlassesBridge.kt`).
+  exact CUSTOMVIEW JSON schema is unconfirmed (see
+  `HudViewJson.kt`).
 - `SessionConfig.glassesPackageName` is set to this app's own applicationId — a guess,
   flagged with `TODO(hardware)` in the code, because nothing in the SDK reveals the
   correct value for a CUSTOM_VIEW-only session with no on-glasses component.
@@ -196,7 +196,7 @@ All tracked with `TODO(hardware)` comments in `RokidGlassesBridge.kt`, and as a 
 in `docs/HARDWARE_ARRIVAL_CHECKLIST.md`. Highlights:
 
 1. Does `RokidGlassesBridge` actually connect end-to-end (auth → session → HUD render)?
-2. What's the real CUSTOMVIEW JSON schema? (`HudWirePayload` is a guess.)
+2. What's the real CUSTOMVIEW JSON schema? (`HudViewJson.kt` follows CXR-M examples; unconfirmed.)
 3. What's the correct `glassesPackageName` for a CUSTOM_VIEW session?
 4. Is there any way to receive physical button/gesture events, or is that a hard limit?
 5. Real display resolution — use `CxrSession.queryGlassesInfo()` rather than trusting
