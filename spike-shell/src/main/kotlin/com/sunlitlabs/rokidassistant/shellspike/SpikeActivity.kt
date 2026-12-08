@@ -88,6 +88,8 @@ class SpikeActivity : Activity() {
             "status" -> PhoneLink.report(homeStatus())
             "home_settings" -> open(Intent(Settings.ACTION_HOME_SETTINGS))
             "home_role" -> requestHomeRole()
+            "device_info" -> open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+            "developer_options" -> open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             "key_watcher" -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             "other_home" -> openOtherHome()
             else -> PhoneLink.report("got \"$command\"")

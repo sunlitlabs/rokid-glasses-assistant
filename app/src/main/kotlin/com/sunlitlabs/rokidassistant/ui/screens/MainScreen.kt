@@ -82,11 +82,16 @@ fun MainScreen() {
             Button(onClick = { lab.send("home_role") }, enabled = connected) { Text("Home: Ask to Be Home App") }
             Button(onClick = { lab.send("home_settings") }, enabled = connected) { Text("Home: Open Home Settings") }
             Button(onClick = { lab.send("status") }, enabled = connected) { Text("Home: Show Status") }
+            Button(onClick = { lab.send("device_info") }, enabled = connected) { Text("Debugging: Open About Device") }
+            Button(onClick = { lab.send("developer_options") }, enabled = connected) {
+                Text("Debugging: Open Developer Options")
+            }
             Button(onClick = { lab.send("other_home") }, enabled = connected) { Text("Home: Go Back to Rokid's") }
             Button(onClick = { lab.send("key_watcher") }, enabled = connected) {
                 Text("Buttons: Open Accessibility Settings")
             }
 
+            BridgeSection()
             ApiKeySection()
 
             Text("Log", style = MaterialTheme.typography.titleMedium)
