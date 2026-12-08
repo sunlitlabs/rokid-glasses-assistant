@@ -60,6 +60,7 @@ class GlassesLab(
     private var started = false
     private var appAnswered = false
     private var installing = false
+    private var appGone = false
     private var timeout: Job? = null
     private var updateJob: Job? = null
     private val prefs = context.getSharedPreferences("glasses", Context.MODE_PRIVATE)
@@ -182,6 +183,8 @@ class GlassesLab(
                 note("glasses [$key] $text")
                 if (key == TO_PHONE) {
                     appAnswered = true
+                    // The glasses app says this itself when something covers or stops it.
+                    appGone = text == "shell no longer in front"
                     if (!installing && _state.value == LinkState.CONNECTING) connected()
                 }
             }
@@ -216,10 +219,9 @@ class GlassesLab(
                 prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                 note("Installed.")
                 launchApp()
-            } else if (appAnswered) {
-                note("$failure Using the copy already running.")
-                connected()
             } else if (wasInstalled) {
+                // Don't retry on every connect; Setup offers the update.
+                if (!hasInstalled()) prefs.edit().putInt(INSTALLED_BUILD, OTHER_BUILD).apply()
                 note("$failure Opening the copy already there.")
                 launchApp()
             } else {
@@ -317,6 +319,7 @@ class GlassesLab(
         started = false
         appAnswered = false
         installing = false
+        appGone = false
         updateJob?.cancel()
         updateJob = null
         if (_update.value?.running == true) finishUpdate("Update interrupted: the connection was closed.")
@@ -359,10 +362,11 @@ class GlassesLab(
                         if (success) {
                             prefs.edit().putInt(INSTALLED_BUILD, BuildConfig.VERSION_CODE).apply()
                             finishUpdate("Updated to ${BuildConfig.VERSION_NAME}.")
-                            active.appStart(SHELL_ACTIVITY, false, ignoreResults)
                         } else {
                             finishUpdate("The glasses reported that the install failed.")
                         }
+                        // Installing stops the app either way, so bring it back.
+                        relaunch(active)
                     }
                 },
             )
@@ -386,12 +390,31 @@ class GlassesLab(
     fun send(text: String) {
         val active = link
         if (active == null || _state.value != LinkState.CONNECTED) return note("Not connected, not sent: $text")
+        if (!appGone) return deliver(active, text)
+        // A stopped or covered app can't act on a command, so bring it forward first.
+        note("Reopening the glasses app…")
+        relaunch(active)
+        scope.launch {
+            delay(2_000)
+            if (link === active) deliver(active, text)
+        }
+    }
+
+    private fun relaunch(active: CXRLink) {
+        appGone = false
+        active.appStart(SHELL_ACTIVITY, false, ignoreResults)
+    }
+
+    private fun deliver(active: CXRLink, text: String) {
         val result = active.sendCustomCmd(TO_GLASSES, Caps().apply { write(text) })
         note("sent: $text (result $result)")
     }
 
     private companion object {
         const val UPDATE_LIMIT_SECONDS = 120
+
+        /** Installed, but not by this version of the phone app. */
+        const val OTHER_BUILD = 1
         const val APK_ASSET = "spike-shell-debug.apk"
         const val SHELL_PACKAGE = "com.sunlitlabs.rokidassistant.glasses"
         const val INSTALLED_BUILD = "installed_build"

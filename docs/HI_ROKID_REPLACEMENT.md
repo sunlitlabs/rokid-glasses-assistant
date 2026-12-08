@@ -36,7 +36,8 @@ being the default. That the others have the same cause is a guess.
 - Messages work both ways, and kept flowing with the phone locked for about 10 minutes
   while a foreground service ran.
 - A running glasses app answers a message at once, much faster than the install query.
-- Updating the installed glasses app in place has not yet been seen to succeed.
+- Installing over the installed glasses app failed (2026-12-08, Rokid launcher as
+  default, after about 18 s, no reason given). In-place update has never succeeded.
 - Our app receives messages meant for other apps' channels (seen with Rokid Nexus).
 
 ## What a replacement would have to do
