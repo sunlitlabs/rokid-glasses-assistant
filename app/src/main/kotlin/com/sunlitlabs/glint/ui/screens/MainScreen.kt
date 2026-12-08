@@ -15,6 +15,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,8 +26,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunlitlabs.glint.GlintApp
+import com.sunlitlabs.glint.glasses.LinkState
 import com.sunlitlabs.glint.update.UpdateBanner
 
 private val TABS = listOf("Home", "Setup", "Developer")
@@ -40,6 +44,12 @@ fun MainScreen() {
     // Held here so a question keeps going while another tab is showing.
     val scope = rememberCoroutineScope()
     val ask = remember { AskState(app, scope) }
+
+    // Connecting and installing take a while; don't let the phone sleep through them.
+    val link by app.glassesLink.state.collectAsStateWithLifecycle()
+    val update by app.glassesLink.update.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    SideEffect { view.keepScreenOn = link == LinkState.CONNECTING || update?.running == true }
 
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
