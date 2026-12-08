@@ -39,6 +39,7 @@ fun MainScreen() {
     val lab = app.glassesLab
     val state by lab.state.collectAsStateWithLifecycle()
     val log by lab.log.collectAsStateWithLifecycle()
+    val problem by lab.problem.collectAsStateWithLifecycle()
     var blockAssistant by rememberSaveable { mutableStateOf(false) }
     val connected = state == LinkState.CONNECTED
 
@@ -53,6 +54,7 @@ fun MainScreen() {
             Text("Rokid Assistant", style = MaterialTheme.typography.titleLarge)
             UpdateSection()
             Text("Glasses: ${state.label}", style = MaterialTheme.typography.titleMedium)
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = {
                     if (state == LinkState.DISCONNECTED) lab.connect(activity, blockAssistant) else lab.disconnect()
